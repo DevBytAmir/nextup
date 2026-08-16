@@ -10,5 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Apache 2.0 license, project setup with ruff and pytest.
+- Ticket, settings and state models, and a public view of the state that never contains a PIN.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

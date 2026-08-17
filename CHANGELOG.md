@@ -13,5 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ticket, settings and state models, and a public view of the state that never contains a PIN.
 - The state is saved to `data/state.json` with an atomic write and loaded at startup.
 - Sequential ticket numbers, and Call Next and Done for counters.
+- Skip, requeue, delete and reorder for waiting tickets.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

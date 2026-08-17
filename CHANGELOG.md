@@ -12,5 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Apache 2.0 license, project setup with ruff and pytest.
 - Ticket, settings and state models, and a public view of the state that never contains a PIN.
 - The state is saved to `data/state.json` with an atomic write and loaded at startup.
+- Sequential ticket numbers, and Call Next and Done for counters.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

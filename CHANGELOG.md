@@ -16,5 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skip, requeue, delete and reorder for waiting tickets.
 - PIN checks with constant-time comparison, and session tokens for each staff page.
 - A `/ws` WebSocket that sends the queue to every connected page after each change.
+- `POST /api/login`, `GET /api/state` and `POST /api/number/issue`.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

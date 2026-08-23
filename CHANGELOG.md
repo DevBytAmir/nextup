@@ -20,5 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Counter routes for Call Next and Done, with a test that two clicks never claim the same ticket.
 - Admin routes to skip, requeue, delete and reorder tickets and to change settings.
 - The four pages are served by the app, with shared styles, an API client, a WebSocket client and a PIN pad.
+- `/number` issues the next number and shows the last ones issued.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

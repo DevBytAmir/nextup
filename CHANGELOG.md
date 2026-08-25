@@ -22,5 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The four pages are served by the app, with shared styles, an API client, a WebSocket client and a PIN pad.
 - `/number` issues the next number and shows the last ones issued.
 - `/counter` shows the ticket being served, with Call Next and Done.
+- `/admin` lists the queue by status, with controls for each ticket.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

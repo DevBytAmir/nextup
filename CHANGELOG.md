@@ -24,5 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/counter` shows the ticket being served, with Call Next and Done.
 - `/admin` lists the queue by status, with controls for each ticket.
 - `/tv` shows what each counter is serving, how many are waiting and the numbers called recently.
+- CI runs ruff and pytest on every push and pull request.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

@@ -27,4 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs ruff and pytest on every push and pull request.
 - README with the pages, how to run it and how to test it.
 
+### Changed
+
+- The pages are restyled to look like take-a-number tickets.
+
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

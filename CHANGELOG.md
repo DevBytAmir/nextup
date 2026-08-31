@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/tv` shows what each counter is serving, how many are waiting and the numbers called recently.
 - CI runs ruff and pytest on every push and pull request.
 - README with the pages, how to run it and how to test it.
+- The number of counters can be changed from the admin page, each with its own PIN.
+- Call Previous brings back a counter's last ticket, and any ticket can be requeued.
 
 ### Changed
 

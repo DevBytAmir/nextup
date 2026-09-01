@@ -33,4 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The pages are restyled to look like take-a-number tickets.
 
+### Fixed
+
+- Staff can switch which counter they serve, and Call Next says why it failed.
+
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

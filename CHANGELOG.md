@@ -38,5 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Staff can switch which counter they serve, and Call Next says why it failed.
 - Saving counter settings no longer needs every PIN typed again.
+- The counter page shows its active ticket again after a reload.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

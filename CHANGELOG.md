@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The pages are restyled to look like take-a-number tickets.
+- README describes counters, recall and sound announcements.
 
 ### Fixed
 

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The number of counters can be changed from the admin page, each with its own PIN.
 - Call Previous brings back a counter's last ticket, and any ticket can be requeued.
 - The TV can beep or speak the number when one is called, and every page works on a phone.
+- The admin page can issue many numbers at once.
 
 ### Changed
 

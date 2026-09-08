@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The pages are restyled to look like take-a-number tickets.
 - README describes counters, recall and sound announcements.
+- README badges match the app's colors.
 
 ### Fixed
 

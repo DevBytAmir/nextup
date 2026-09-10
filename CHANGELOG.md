@@ -44,5 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The counter page shows its active ticket again after a reload.
 - A counter session only works for the counter whose PIN was used.
 - Changing a counter's PIN or removing the counter logs out its sessions.
+- A broadcast no longer skips clients when one disconnects during it.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

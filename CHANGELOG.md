@@ -46,5 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing a counter's PIN or removing the counter logs out its sessions.
 - A broadcast no longer skips clients when one disconnects during it.
 - Call Previous brings back the ticket the counter handled last, not the one with the highest number.
+- Failed admin actions and a Done on a ticket that already moved now show an error.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

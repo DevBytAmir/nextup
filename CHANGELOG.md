@@ -47,5 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A broadcast no longer skips clients when one disconnects during it.
 - Call Previous brings back the ticket the counter handled last, not the one with the highest number.
 - Failed admin actions and a Done on a ticket that already moved now show an error.
+- WebSocket connections are removed however they close.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

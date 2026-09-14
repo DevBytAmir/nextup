@@ -51,5 +51,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Failed admin actions and a Done on a ticket that already moved now show an error.
 - WebSocket connections are removed however they close.
 - Saving the state no longer blocks other requests.
+- The bulk issue form rejects counts over the limit before sending them.
 
 [Unreleased]: https://github.com/DevBytAmir/nextup/commits/main

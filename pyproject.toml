@@ -1,6 +1,6 @@
 [project]
 name = "nextup"
-version = "0.1.0"
+version = "1.0.0"
 description = "A web app that hands out queue numbers, calls them at counters and shows them on a TV"
 readme = "README.md"
 license = "Apache-2.0"

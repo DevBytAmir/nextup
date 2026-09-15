@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-09-15
+
 ### Added
 
 - Apache 2.0 license, project setup with ruff and pytest.
@@ -55,4 +57,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A requeued ticket gets its own place in line, removed counters leave no stale tickets, and counter pages follow counter changes live.
 - A corrupt state file is set aside and the app starts fresh, and failed saves are reported.
 
-[Unreleased]: https://github.com/DevBytAmir/nextup/commits/main
+[Unreleased]: https://github.com/DevBytAmir/nextup/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/DevBytAmir/nextup/releases/tag/v1.0.0

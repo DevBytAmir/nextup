@@ -1,15 +1,21 @@
 const TOKEN_KEY_PREFIX = "queue_token_";
+const COUNTER_ID_KEY = "queue_counter_id";
+
+function tokenStorage(page) {
+  return page === "counter" ? sessionStorage : localStorage;
+}
 
 function getToken(page) {
-  return localStorage.getItem(TOKEN_KEY_PREFIX + page);
+  return tokenStorage(page).getItem(TOKEN_KEY_PREFIX + page);
 }
 
 function setToken(page, token) {
-  localStorage.setItem(TOKEN_KEY_PREFIX + page, token);
+  tokenStorage(page).setItem(TOKEN_KEY_PREFIX + page, token);
 }
 
 function clearToken(page) {
-  localStorage.removeItem(TOKEN_KEY_PREFIX + page);
+  tokenStorage(page).removeItem(TOKEN_KEY_PREFIX + page);
+  if (page === "counter") sessionStorage.removeItem(COUNTER_ID_KEY);
 }
 
 async function login(page, pin, counter) {
@@ -20,19 +26,21 @@ async function login(page, pin, counter) {
   });
   if (!res.ok) return false;
   const data = await res.json();
+  if (page === "counter") sessionStorage.setItem(COUNTER_ID_KEY, counter);
   setToken(page, data.token);
   return true;
 }
 
 async function logout(page) {
   const token = getToken(page);
-  clearToken(page);
-  if (token) {
-    await fetch("/api/logout", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    }).catch(() => {});
-  }
+  if (!token) return true;
+  const res = await fetch("/api/logout", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => null);
+  if (!res?.ok && res?.status !== 401) return false;
+  if (getToken(page) === token) clearToken(page);
+  return true;
 }
 
 async function authedFetch(path, page, options = {}) {
@@ -41,7 +49,7 @@ async function authedFetch(path, page, options = {}) {
     ...options,
     headers: { ...options.headers, Authorization: `Bearer ${token}` },
   });
-  if (res.status === 401) {
+  if (res.status === 401 && (page !== "counter" || getToken(page) === token)) {
     clearToken(page);
     location.reload();
   }

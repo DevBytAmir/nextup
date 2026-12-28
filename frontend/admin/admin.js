@@ -9,6 +9,7 @@ async function initAdminPage() {
       <span class="eyebrow">Control Panel</span>
       <h1>Admin</h1>
       <button id="logout-btn" class="link-btn">Log out</button>
+      <p id="logout-message" class="error" role="alert"></p>
       <section id="ticket-table"></section>
       <p id="ticket-action-message"></p>
       <section class="settings-panel">
@@ -41,8 +42,11 @@ async function initAdminPage() {
   `;
 
   document.getElementById("logout-btn").addEventListener("click", async () => {
-    await logout("admin");
-    location.reload();
+    if (await logout("admin")) {
+      location.reload();
+    } else {
+      document.getElementById("logout-message").textContent = "Could not log out. Try again.";
+    }
   });
 
   const state = await (await apiGet("/api/state")).json();

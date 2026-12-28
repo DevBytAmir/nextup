@@ -37,14 +37,21 @@ function renderCounterPinPad(counterId) {
 }
 
 async function afterLogin() {
+  const token = getToken("counter");
   const whoRes = await apiGetAuthed("/api/counter/whoami", "counter");
   if (!whoRes.ok) return;
   const { counter: counterId } = await whoRes.json();
+  if (getToken("counter") !== token) return;
+  if (sessionStorage.getItem(COUNTER_ID_KEY) !== String(counterId)) {
+    clearToken("counter");
+    initCounterFlow();
+    return;
+  }
   const state = await (await apiGet("/api/state")).json();
-  renderCounter(counterId, state);
+  if (getToken("counter") === token) renderCounter(counterId, state, token);
 }
 
-function renderCounter(counterId, state) {
+function renderCounter(counterId, state, token) {
   const app = document.getElementById("app");
   app.innerHTML = `
     <div class="page counter-page">
@@ -58,17 +65,30 @@ function renderCounter(counterId, state) {
       </div>
       <p id="counter-message"></p>
       <button id="switch-counter-btn" class="link-btn">Switch counter</button>
+      <p id="logout-message" class="error" role="alert"></p>
     </div>
   `;
   document.getElementById("switch-counter-btn").addEventListener("click", async () => {
-    await logout("counter");
-    initCounterFlow();
+    if (getToken("counter") !== token) return;
+    if (await logout("counter")) {
+      location.reload();
+    } else {
+      document.getElementById("logout-message").textContent = "Could not log out. Try again.";
+    }
   });
   const currentNumber = document.getElementById("current-number");
   const callBtn = document.getElementById("call-next-btn");
   const recallBtn = document.getElementById("recall-btn");
   const doneBtn = document.getElementById("done-btn");
   const message = document.getElementById("counter-message");
+
+  function counterPost(path, body) {
+    if (getToken("counter") !== token) {
+      location.reload();
+      return;
+    }
+    return apiPost(path, "counter", body);
+  }
 
   function showActive(ticket) {
     currentNumber.classList.remove("led-number--idle");
@@ -89,7 +109,8 @@ function renderCounter(counterId, state) {
   }
 
   callBtn.addEventListener("click", async () => {
-    const res = await apiPost("/api/counter/call-next", "counter");
+    const res = await counterPost("/api/counter/call-next");
+    if (!res) return;
     if (res.status === 409) {
       const body = await res.json().catch(() => null);
       message.textContent =
@@ -103,7 +124,8 @@ function renderCounter(counterId, state) {
   });
 
   recallBtn.addEventListener("click", async () => {
-    const res = await apiPost("/api/counter/recall-previous", "counter");
+    const res = await counterPost("/api/counter/recall-previous");
+    if (!res) return;
     if (res.status === 404) {
       message.textContent = "Nothing to recall";
       return;
@@ -114,7 +136,8 @@ function renderCounter(counterId, state) {
 
   doneBtn.addEventListener("click", async () => {
     const number = Number(currentNumber.textContent.slice(1));
-    const res = await apiPost("/api/counter/done", "counter", { number });
+    const res = await counterPost("/api/counter/done", { number });
+    if (!res) return;
     if (res.status === 409) {
       const latest = await apiGet("/api/state").catch(() => null);
       if (latest?.ok) syncFromState(await latest.json());

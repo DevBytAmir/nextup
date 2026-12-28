@@ -10,6 +10,7 @@ function initNumberPage() {
       <div id="last-issued"></div>
       <ul id="recent-list"></ul>
       <button id="logout-btn" class="link-btn">Log out</button>
+      <p id="logout-message" class="error" role="alert"></p>
     </div>
   `;
   const recentList = document.getElementById("recent-list");
@@ -17,8 +18,11 @@ function initNumberPage() {
   const issued = [];
 
   document.getElementById("logout-btn").addEventListener("click", async () => {
-    await logout("number");
-    location.reload();
+    if (await logout("number")) {
+      location.reload();
+    } else {
+      document.getElementById("logout-message").textContent = "Could not log out. Try again.";
+    }
   });
 
   document.getElementById("issue-btn").addEventListener("click", async () => {

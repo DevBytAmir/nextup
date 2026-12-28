@@ -4,12 +4,14 @@ import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .auth import SessionStore
 from .models import public_view
-from .routes import router
+from .routes import login, router
 from .store import load_state
 from .ws_manager import ConnectionManager
 
@@ -26,6 +28,13 @@ def create_app(data_path: Path) -> FastAPI:
     app.state.manager = ConnectionManager()
     app.state.sessions = SessionStore()
     app.include_router(router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.scope.get("endpoint") is login:
+            errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+            exc = RequestValidationError(errors)
+        return await request_validation_exception_handler(request, exc)
 
     @app.middleware("http")
     async def no_cache(request: Request, call_next):

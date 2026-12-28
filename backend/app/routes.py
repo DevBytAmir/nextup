@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+from http import HTTPStatus
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from .auth import bearer_token, check_counter_pin, check_pin, require_counter, require_page
+from .auth import (
+    bearer_token,
+    check_counter_pin,
+    check_pin,
+    is_valid_pin,
+    require_counter,
+    require_page,
+)
 from .models import AppState, SoundMode, TicketStatus, public_view
 from .queue_logic import (
     call_next,
@@ -188,8 +196,13 @@ async def update_counters(payload: CounterPinsRequest, request: Request) -> dict
         ]
         if any(not p for p in resolved_pins):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
                 detail="new counters need a PIN",
+            )
+        if any(not is_valid_pin(pin) for pin in resolved_pins):
+            raise HTTPException(
+                status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+                detail="Counter PINs must be 1 to 8 ASCII digits",
             )
         new_count = len(resolved_pins)
         touches_removed_counter = any(

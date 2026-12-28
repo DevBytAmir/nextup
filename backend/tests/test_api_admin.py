@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import routes
@@ -108,14 +109,17 @@ def test_update_counters_changes_pins_and_count(client):
 
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5555", "6666", "7777"]},
+        json={"counter_pins": ["5", "6666", "07777777"]},
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
     assert res.json() == {"counter_count": 3}
 
-    login_res = client.post("/api/login", json={"page": "counter", "pin": "5555", "counter": 1})
-    assert login_res.status_code == 200
+    for counter, pin in [(1, "5"), (3, "07777777")]:
+        login_res = client.post(
+            "/api/login", json={"page": "counter", "pin": pin, "counter": counter}
+        )
+        assert login_res.status_code == 200
 
     state = client.get("/api/state").json()
     assert state["counter_count"] == 3
@@ -154,7 +158,26 @@ def test_update_counters_rejects_blank_pin_for_new_counter(client):
         json={"counter_pins": ["2222", "3333", ""]},
         headers=_auth_headers(admin_token),
     )
-    assert res.status_code == 400
+    assert res.status_code == 422
+
+
+@pytest.mark.parametrize("pin", ["123456789", "１２３４", "12a4"])
+def test_update_counters_rejects_invalid_pin(client, pin):
+    admin_token = _login(client, "admin", "9999")
+    res = client.post(
+        "/api/admin/counters", json={"counter_pins": [pin]}, headers=_auth_headers(admin_token)
+    )
+    assert res.status_code == 422
+    assert res.json() == {"detail": "Counter PINs must be 1 to 8 ASCII digits"}
+
+
+def test_update_counters_rejects_retaining_invalid_pin(client, app):
+    app.state.queue_state.settings.counter_pins[0] = "１２３４"
+    admin_token = _login(client, "admin", "9999")
+    res = client.post(
+        "/api/admin/counters", json={"counter_pins": [""]}, headers=_auth_headers(admin_token)
+    )
+    assert res.status_code == 422
 
 
 def test_update_counters_blocks_shrink_below_active_counter(client):

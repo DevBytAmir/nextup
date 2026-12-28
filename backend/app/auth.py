@@ -8,11 +8,19 @@ from fastapi import HTTPException, Request, status
 from .models import Settings
 
 
+def is_valid_pin(pin: str) -> bool:
+    return 1 <= len(pin) <= 8 and pin.isascii() and pin.isdigit()
+
+
+def _matches_pin(pin: str, stored_pin: str) -> bool:
+    return is_valid_pin(pin) and stored_pin.isascii() and secrets.compare_digest(pin, stored_pin)
+
+
 def check_pin(page: str, pin: str, settings: Settings) -> bool:
     if page == "number":
-        return secrets.compare_digest(pin, settings.numbering_pin)
+        return _matches_pin(pin, settings.numbering_pin)
     if page == "admin":
-        return secrets.compare_digest(pin, settings.admin_pin)
+        return _matches_pin(pin, settings.admin_pin)
     return False
 
 
@@ -20,7 +28,7 @@ def check_counter_pin(counter: int, pin: str, settings: Settings) -> bool:
     """Whether `pin` is specifically counter `counter`'s own PIN (1-based)."""
     if counter < 1 or counter > len(settings.counter_pins):
         return False
-    return secrets.compare_digest(pin, settings.counter_pins[counter - 1])
+    return _matches_pin(pin, settings.counter_pins[counter - 1])
 
 
 class SessionStore:

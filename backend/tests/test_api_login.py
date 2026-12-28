@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_login_with_correct_pin_returns_token(client):
     res = client.post("/api/login", json={"page": "admin", "pin": "9999"})
     assert res.status_code == 200
@@ -7,6 +10,28 @@ def test_login_with_correct_pin_returns_token(client):
 def test_login_with_wrong_pin_returns_401(client):
     res = client.post("/api/login", json={"page": "admin", "pin": "0000"})
     assert res.status_code == 401
+
+
+@pytest.mark.parametrize("pin", ["", "123456789", "１２３４", "12a4"])
+def test_login_rejects_invalid_pin_even_if_it_matches(client, app, pin):
+    app.state.queue_state.settings.counter_pins[0] = pin
+    res = client.post("/api/login", json={"page": "counter", "counter": 1, "pin": pin})
+    assert res.status_code == 401
+    assert res.json() == {"detail": "invalid pin"}
+
+
+def test_login_rejects_valid_pin_when_stored_pin_is_non_ascii(client, app):
+    app.state.queue_state.settings.counter_pins[0] = "１２３４"
+    res = client.post("/api/login", json={"page": "counter", "counter": 1, "pin": "1234"})
+    assert res.status_code == 401
+
+
+def test_login_validation_error_does_not_echo_pin(client):
+    res = client.post("/api/login", json={"pin": "1234"})
+    assert res.status_code == 422
+    assert res.json() == {
+        "detail": [{"type": "missing", "loc": ["body", "page"], "msg": "Field required"}]
+    }
 
 
 def test_login_with_unknown_page_returns_400(client):

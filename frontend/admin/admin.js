@@ -135,6 +135,10 @@ async function saveCounters() {
     message.textContent = "New counters need a PIN";
     return;
   }
+  if (pins.some((pin) => pin && !/^[0-9]{1,8}$/.test(pin))) {
+    message.textContent = "Counter PINs must be 1 to 8 ASCII digits";
+    return;
+  }
   const res = await apiPost("/api/admin/counters", "admin", { counter_pins: pins });
   message.textContent = await saveResultMessage(res);
   if (res.ok) {

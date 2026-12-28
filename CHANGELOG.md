@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The tests need pytest-asyncio 0.24 or newer.
+- README rewritten, with a demo, screenshots of the four pages and how to change the PINs.
 
 ### Fixed
 

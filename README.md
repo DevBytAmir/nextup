@@ -1,99 +1,80 @@
 <div align="center">
 
-# NextUp
+# nextup
 
-Self-hosted, realtime take-a-number queueing system.
+**A web app that hands out queue numbers, calls them at counters and shows them on a TV.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/DevBytAmir/nextup/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=1f1b16&color=ff6a1a)](https://github.com/DevBytAmir/nextup/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-1.0.0-d94f00?style=for-the-badge&labelColor=1f1b16)](CHANGELOG.md)
-[![License](https://img.shields.io/badge/License-Apache%202.0-8a8478?style=for-the-badge&labelColor=1f1b16)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-ff6a1a?style=for-the-badge&labelColor=1f1b16)](pyproject.toml)
+[![CI](https://img.shields.io/github/actions/workflow/status/DevBytAmir/nextup/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/DevBytAmir/nextup/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DevBytAmir/nextup?style=flat-square)](https://github.com/DevBytAmir/nextup/releases/latest)
+[![License](https://img.shields.io/github/license/DevBytAmir/nextup?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=flat-square)](pyproject.toml)
 
-</div>
-
----
-
-NextUp runs a shared queue for any walk-up service line: one screen issues
-sequential numbers, any number of counters serve customers from that single
-line, a TV or monitor shows live queue status with an optional beep or
-spoken announcement, and an admin screen gives full manual control.
-
-<div align="center">
-
-| Page | URL | Access |
-|:---|:---:|:---:|
-| Issue number | `/number` | PIN |
-| Counter | `/counter` | PIN |
-| Admin | `/admin` | PIN |
-| TV display | `/tv` | Public, read-only |
+<img src="docs/demo.webp" alt="The number page issues four tickets, counter 1 calls #1, counter 2 calls #2, and the TV on the right updates with each call" width="900">
 
 </div>
+
+nextup runs one shared line for a walk-up service desk. A screen at the door hands out numbers, any number of counters call them in order, and a TV shows who is being served. Every screen updates the moment something changes. It is one Python process with one JSON file for its data, so there is no database to set up.
+
+## Screenshots
+
+| TV | Admin |
+| --- | --- |
+| <img src="docs/screens/tv.png" alt="The TV page showing #3 at counter 1, #4 at counter 2, four waiting and the numbers called recently" width="420"> | <img src="docs/screens/admin.png" alt="The admin page with the waiting, called and served tickets and a control for each" width="420"> |
+| **Issue number** | **Counter** |
+| <img src="docs/screens/number.png" alt="The number page with its Take a number button and the last numbers issued" width="200"> | <img src="docs/screens/counter.png" alt="Counter 2 serving #4, with Call Next, Call Previous and Done" width="320"> |
 
 ## Features
 
-- Single shared queue with sequential numbering
-- Bulk-issue numbers from the admin screen, for pre-registered attendees
-  or seeding the queue ahead of time
-- Any number of service counters, configurable at runtime, each with its
-  own PIN
-- Live updates over WebSocket to every connected screen
-- Skip, requeue, reorder, delete, and recall-previous, all from the admin
-  screen
-- Optional beep or spoken announcement when a number is called
-- PIN-protected staff pages; PINs are never sent to a client
-- Mobile-responsive layout
-- Single-file JSON persistence with crash-safe atomic writes, no database
-  required
+- **One line, many counters.** Numbers are issued in order, and two counters pressing Call Next at the same moment never get the same ticket.
+- **Live on every screen.** Each change goes out over a WebSocket, so the TV, the counters and the admin page all update at once.
+- **Staff pages behind PINs.** Each counter has its own PIN, and changing a PIN or removing a counter logs its sessions out. The TV is public and never receives a PIN.
+- **Full control from the admin page.** Skip, requeue, reorder or delete tickets, issue numbers in bulk, and change the number of counters while the queue is running.
+- **Announcements on the TV.** A beep, or a spoken "Number 12, please go to counter 2", when a number is called.
+- **No database.** The queue lives in `data/state.json`, written atomically after every change, and a corrupt file is set aside instead of stopping the app.
 
-## Architecture
+## The pages
 
-- **Backend**: FastAPI and Uvicorn, single process, a single `asyncio.Lock`
-  around every ticket mutation so two "Call Next" clicks can never claim the
-  same ticket.
-- **Realtime**: one `/ws` WebSocket endpoint; every mutation broadcasts the
-  updated queue to all connected pages.
-- **Persistence**: a single `data/state.json` file, loaded at startup and
-  rewritten atomically after every mutation.
-- **Frontend**: plain HTML, CSS, and vanilla JavaScript. No build step, no
-  framework.
+| Page | URL | Who uses it |
+| --- | --- | --- |
+| Issue number | `/number` | The person at the door, with the numbering PIN |
+| Counter | `/counter` | Staff at each counter, with that counter's PIN |
+| Admin | `/admin` | Whoever runs the queue, with the admin PIN |
+| TV | `/tv` | Everyone waiting. Public and read-only |
 
-## Getting started
+## Run it
 
-Requires Python 3.11 or newer.
+Python 3.11 or newer.
 
-```bash
+```sh
+git clone https://github.com/DevBytAmir/nextup.git
+cd nextup
 python -m venv .venv
-./.venv/bin/pip install -e .[dev]      # .venv\Scripts\pip on Windows
-./.venv/bin/python -m uvicorn backend.app.main:app --reload
+./.venv/bin/pip install -e .       # .venv\Scripts\pip on Windows
+./.venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Then open `http://127.0.0.1:8000/number`, `/counter`, `/admin`, and `/tv`.
+Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
 
-Default PINs: numbering `1111`, counters `2222` / `3333`, admin `9999`.
-Change them from the admin settings panel, or by editing `data/state.json`
-directly before first run.
+## PINs and settings
 
-## Testing
+The default PINs are `1111` for issuing numbers, `2222` and `3333` for counters 1 and 2, and `9999` for admin. Change them before you use nextup with real people:
 
-```bash
-./.venv/bin/python -m ruff check backend
-./.venv/bin/python -m ruff format --check backend
-./.venv/bin/python -m pytest backend/tests -v
+- **Counter PINs** and the number of counters are changed on the admin page.
+- **The numbering and admin PINs** live in `data/state.json`, which is created on the first start. Stop the app, edit `numbering_pin` and `admin_pin`, and start it again.
+
+The TV's sound setting is on the admin page. Browsers only play sound after a click, so tap the TV screen once after opening it.
+
+## Development
+
+```sh
+./.venv/bin/pip install -e .[dev]
+./.venv/bin/ruff check backend
+./.venv/bin/ruff format --check backend
+./.venv/bin/pytest
 ```
 
-Ticket claiming, reordering, skip/requeue/delete, PIN auth, and the
-no-double-claim guarantee are covered by automated tests. The frontend
-pages are covered by a manual smoke test that walks through issuing a
-number, calling and completing it, skipping and requeuing a ticket,
-deleting a ticket, reordering the waiting list, confirming a wrong PIN is
-rejected on `/number`, `/counter`, and `/admin`, and confirming `/tv`
-updates live across two browser windows with no refresh and never exposes
-a PIN in its WebSocket traffic.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for release history.
+The backend is FastAPI, and the pages are plain HTML, CSS and JavaScript with no build step. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 ## License
 
-Released under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE)

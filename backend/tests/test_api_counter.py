@@ -1,6 +1,7 @@
 import asyncio
 
 import httpx
+import pytest
 
 
 def _login(client, page, pin, counter=None):
@@ -97,6 +98,39 @@ def test_done_without_active_ticket_returns_404(client):
     assert res.status_code == 404
 
 
+def test_done_with_stale_number_leaves_the_current_ticket_active(client):
+    admin_headers = _auth_headers(_login(client, "admin", "9999"))
+    counter_headers = _auth_headers(_login(client, "counter", "2222", counter=1))
+    issued = client.post("/api/admin/issue-bulk", headers=admin_headers, json={"count": 2})
+    assert issued.status_code == 200
+
+    first = client.post("/api/counter/call-next", headers=counter_headers).json()
+    skipped = client.post(
+        "/api/admin/skip", headers=admin_headers, json={"number": first["number"]}
+    )
+    assert skipped.status_code == 200
+    second = client.post("/api/counter/call-next", headers=counter_headers).json()
+
+    stale = client.post(
+        "/api/counter/done", headers=counter_headers, json={"number": first["number"]}
+    )
+    assert stale.status_code == 409
+    assert client.get("/api/state").json()["tickets"] == [skipped.json(), second]
+
+    done = client.post(
+        "/api/counter/done", headers=counter_headers, json={"number": second["number"]}
+    )
+    assert done.status_code == 200
+    assert done.json()["number"] == second["number"]
+    assert done.json()["status"] == "served"
+
+    assert (
+        client.post("/api/counter/done", headers=counter_headers, json={"number": 2}).status_code
+        == 409
+    )
+    assert client.post("/api/counter/done", headers=counter_headers, json={}).status_code == 404
+
+
 def test_recall_previous_without_token_returns_401(client):
     res = client.post("/api/counter/recall-previous")
     assert res.status_code == 401
@@ -143,3 +177,61 @@ async def test_simultaneous_call_next_from_both_counters_never_double_claims(app
 
     statuses = sorted(r.status_code for r in results)
     assert statuses == [200, 409]
+
+
+@pytest.mark.parametrize(
+    ("action", "pins"),
+    [
+        ("call-next", ["2222"]),
+        ("call-next", ["2222", "4444"]),
+        ("done", ["2222", "4444"]),
+        ("recall-previous", ["2222", "4444"]),
+    ],
+)
+async def test_queued_counter_action_rechecks_session(client, app, monkeypatch, action, pins):
+    admin_headers = _auth_headers(_login(client, "admin", "9999"))
+    counter_headers = _auth_headers(_login(client, "counter", "3333", counter=2))
+    issued = client.post("/api/admin/issue-bulk", headers=admin_headers, json={"count": 1})
+    assert issued.status_code == 200
+    if action != "call-next":
+        assert client.post("/api/counter/call-next", headers=counter_headers).status_code == 200
+    if action == "recall-previous":
+        assert client.post("/api/counter/done", headers=counter_headers).status_code == 200
+    tickets = client.get("/api/state").json()["tickets"]
+
+    waiting = asyncio.Event()
+    lock = app.state.lock
+    acquire = lock.acquire
+
+    async def observe_acquire():
+        if lock.locked():
+            waiting.set()
+        return await acquire()
+
+    monkeypatch.setattr(lock, "acquire", observe_acquire)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        async with asyncio.TaskGroup() as tasks:
+            async with lock:
+                settings = tasks.create_task(
+                    ac.post(
+                        "/api/admin/counters", headers=admin_headers, json={"counter_pins": pins}
+                    )
+                )
+                await asyncio.wait_for(waiting.wait(), timeout=5)
+                waiting.clear()
+                queued = tasks.create_task(
+                    ac.post(f"/api/counter/{action}", headers=counter_headers)
+                )
+                await asyncio.wait_for(waiting.wait(), timeout=5)
+
+        assert settings.result().status_code == 200
+        assert queued.result().status_code == 401
+        assert (await ac.get("/api/state")).json()["tickets"] == tickets
+
+
+def test_counter_action_rejects_session_for_unconfigured_counter(client, app):
+    token = app.state.sessions.create("counter", 3)
+    res = client.post("/api/counter/call-next", headers=_auth_headers(token))
+    assert res.status_code == 401

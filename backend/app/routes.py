@@ -235,9 +235,19 @@ async def whoami_route(counter: int = Depends(require_counter)) -> dict:
     return {"counter": counter}
 
 
-@router.post("/counter/call-next")
-async def call_next_route(request: Request, counter: int = Depends(require_counter)) -> dict:
+async def _require_configured_counter(request: Request) -> int:
+    counter = await require_counter(request)
+    if not 1 <= counter <= len(request.app.state.queue_state.settings.counter_pins):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or missing session"
+        )
+    return counter
+
+
+@router.post("/counter/call-next", dependencies=[Depends(require_counter)])
+async def call_next_route(request: Request) -> dict:
     async with request.app.state.lock:
+        counter = await _require_configured_counter(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         if has_active_ticket(state, counter):
             raise HTTPException(
@@ -251,11 +261,24 @@ async def call_next_route(request: Request, counter: int = Depends(require_count
     return ticket.model_dump(mode="json")
 
 
-@router.post("/counter/done")
-async def done_route(request: Request, counter: int = Depends(require_counter)) -> dict:
+class DoneRequest(BaseModel):
+    number: int | None = None
+
+
+@router.post("/counter/done", dependencies=[Depends(require_counter)])
+async def done_route(request: Request, payload: DoneRequest | None = None) -> dict:
     async with request.app.state.lock:
+        counter = await _require_configured_counter(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = mark_done(state, counter)
+        if (
+            payload
+            and payload.number is not None
+            and (ticket is None or ticket.number != payload.number)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="active ticket has changed"
+            )
         if ticket is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="no active ticket for this counter"
@@ -264,9 +287,10 @@ async def done_route(request: Request, counter: int = Depends(require_counter)) 
     return ticket.model_dump(mode="json")
 
 
-@router.post("/counter/recall-previous")
-async def recall_previous_route(request: Request, counter: int = Depends(require_counter)) -> dict:
+@router.post("/counter/recall-previous", dependencies=[Depends(require_counter)])
+async def recall_previous_route(request: Request) -> dict:
     async with request.app.state.lock:
+        counter = await _require_configured_counter(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = recall_previous(state, counter)
         if ticket is None:

@@ -113,7 +113,14 @@ function renderCounter(counterId, state) {
   });
 
   doneBtn.addEventListener("click", async () => {
-    const res = await apiPost("/api/counter/done", "counter");
+    const number = Number(currentNumber.textContent.slice(1));
+    const res = await apiPost("/api/counter/done", "counter", { number });
+    if (res.status === 409) {
+      const latest = await apiGet("/api/state").catch(() => null);
+      if (latest?.ok) syncFromState(await latest.json());
+      message.textContent = "That ticket is no longer yours to finish";
+      return;
+    }
     if (res.status === 404) {
       message.textContent = "That ticket is no longer yours to finish";
       showIdle();

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A save that fails no longer changes the queue, a cancelled request can no longer let an older save overwrite a newer one, and the state file is flushed to disk before it replaces the old one.
+- A counter that was just removed or given a new PIN can no longer call or finish tickets, and Done only finishes the ticket the counter page shows.
 
 ## [1.0.0] - 2026-09-15
 

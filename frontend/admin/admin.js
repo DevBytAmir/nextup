@@ -134,7 +134,7 @@ function renderPinInputs(count) {
   const existing = Array.from(container.querySelectorAll("input")).map((el) => el.value);
   container.innerHTML = Array.from({ length: count }, (_, i) => {
     const placeholder =
-      i < currentCounterCount ? "Leave blank to keep current PIN" : `New counter ${i + 1} PIN`;
+      i < currentCounterCount ? `Counter ${i + 1}, unchanged` : `Counter ${i + 1} PIN`;
     return `<input data-pin-index="${i}" placeholder="${placeholder}" value="${escapeHtml(existing[i] || "")}" />`;
   }).join("");
 }

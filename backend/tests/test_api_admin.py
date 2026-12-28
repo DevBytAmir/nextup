@@ -167,17 +167,32 @@ def test_update_counters_is_not_blocked_by_new_tickets(client):
     assert res.status_code == 200
 
 
-def test_update_counters_rejects_empty_list(client):
+@pytest.mark.parametrize("count", [0, 21])
+def test_update_counters_rejects_out_of_range_count(client, count):
+    admin_token = _login(client, "admin", "9999")
+    state = client.get("/api/state").json()
+    res = client.post(
+        "/api/admin/counters",
+        json={"counter_pins": ["5555"] * count, "counter_count": state["counter_count"]},
+        headers=_auth_headers(admin_token),
+    )
+    assert res.status_code == 422
+    assert client.get("/api/state").json() == state
+
+
+@pytest.mark.parametrize("count", [1, 20])
+def test_update_counters_accepts_count_limits(client, count):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
         json={
-            "counter_pins": [],
+            "counter_pins": ["5555"] * count,
             "counter_count": client.get("/api/state").json()["counter_count"],
         },
         headers=_auth_headers(admin_token),
     )
-    assert res.status_code == 400
+    assert res.status_code == 200
+    assert res.json() == {"counter_count": count}
 
 
 def test_update_counters_blank_pin_keeps_existing_pin(client):

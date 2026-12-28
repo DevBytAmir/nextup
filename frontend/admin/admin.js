@@ -1,3 +1,5 @@
+const MAX_COUNTER_COUNT = 20;
+
 requireAuth("admin", initAdminPage);
 
 let currentCounterCount = 0;
@@ -24,7 +26,7 @@ async function initAdminPage() {
       <section class="settings-panel">
         <h2>Counters</h2>
         <label for="counter-count-input">Number of counters</label>
-        <input id="counter-count-input" type="number" min="1" value="2" />
+        <input id="counter-count-input" type="number" min="1" max="${MAX_COUNTER_COUNT}" value="2" />
         <div id="counter-pin-inputs"></div>
         <button id="save-counters" class="btn-primary">Save Counters</button>
         <p id="settings-message"></p>
@@ -57,8 +59,8 @@ async function initAdminPage() {
   const countInput = document.getElementById("counter-count-input");
 
   countInput.addEventListener("input", () => {
-    const count = Math.max(1, Number(countInput.value) || 1);
-    renderPinInputs(count);
+    document.getElementById("settings-message").textContent = "";
+    renderPinInputs(Number(countInput.value));
   });
 
   document.getElementById("issue-bulk").addEventListener("click", issueBulk);
@@ -121,6 +123,14 @@ function escapeHtml(value) {
 
 function renderPinInputs(count) {
   const container = document.getElementById("counter-pin-inputs");
+  const valid = Number.isInteger(count) && count >= 1 && count <= MAX_COUNTER_COUNT;
+  container.style.display = valid ? "" : "none";
+  document.getElementById("save-counters").disabled = !valid;
+  if (!valid) {
+    document.getElementById("settings-message").textContent =
+      `Enter a whole number between 1 and ${MAX_COUNTER_COUNT}`;
+    return;
+  }
   const existing = Array.from(container.querySelectorAll("input")).map((el) => el.value);
   container.innerHTML = Array.from({ length: count }, (_, i) => {
     const placeholder =

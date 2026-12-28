@@ -114,7 +114,7 @@ class ReorderRequest(BaseModel):
 
 
 class CounterPinsRequest(BaseModel):
-    counter_pins: list[str]
+    counter_pins: list[str] = Field(min_length=1, max_length=20)
     counter_count: int | None = None
 
 
@@ -188,11 +188,6 @@ async def update_counters(payload: CounterPinsRequest, request: Request) -> dict
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="The counters changed since the form was loaded",
-            )
-        if not pins:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="need at least one counter",
             )
         state = current.model_copy(deep=True)
         existing_pins = state.settings.counter_pins

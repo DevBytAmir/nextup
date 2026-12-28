@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A counter that was just removed or given a new PIN can no longer call or finish tickets, and Done only finishes the ticket the counter page shows.
 - Counter PINs must be 1 to 8 digits, a PIN with other characters no longer causes a server error at login, and a malformed login request no longer echoes the PIN back.
 - Each browser tab keeps its own counter session, and logging out only finishes once the server confirms it.
+- A screen that stops reading no longer holds up the others, switching counters closes the old connection, and staff pages refresh every 15 seconds.
 
 ## [1.0.0] - 2026-09-15
 

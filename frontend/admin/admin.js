@@ -70,7 +70,7 @@ async function initAdminPage() {
   document.getElementById("save-sound").addEventListener("click", saveSoundMode);
 
   renderTickets(state);
-  connectWs(renderTickets);
+  connectWs(renderTickets, { pollInterval: 15000 });
 }
 
 const MAX_BULK_ISSUE = 200;

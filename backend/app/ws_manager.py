@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import suppress
 
 from fastapi import WebSocket
+
+SOCKET_TIMEOUT = 2
 
 
 class ConnectionManager:
@@ -21,11 +24,16 @@ class ConnectionManager:
         if not self._connections:
             return
         payload = json.dumps(message)
-        targets = list(self._connections)
-        results = await asyncio.gather(
-            *(connection.send_text(payload) for connection in targets),
-            return_exceptions=True,
-        )
-        for connection, result in zip(targets, results, strict=True):
-            if isinstance(result, Exception):
-                self.disconnect(connection)
+        await asyncio.gather(*(self._send(connection, payload) for connection in self._connections))
+
+    async def _send(self, connection: WebSocket, payload: str) -> None:
+        try:
+            async with asyncio.timeout(SOCKET_TIMEOUT):
+                await connection.send_text(payload)
+        except TimeoutError:
+            self.disconnect(connection)
+            with suppress(Exception):
+                async with asyncio.timeout(SOCKET_TIMEOUT):
+                    await connection.close()
+        except Exception:
+            self.disconnect(connection)

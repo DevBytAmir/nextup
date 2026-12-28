@@ -89,3 +89,37 @@ def test_broadcast_reaches_every_client_even_if_one_disconnects_mid_send():
 
     assert len(received) == 1
     assert dropping not in manager._connections
+
+
+def test_broadcast_closes_and_drops_a_stalled_connection(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr("backend.app.ws_manager.SOCKET_TIMEOUT", 0.01)
+    manager = ConnectionManager()
+    received = []
+
+    class _StalledSocket:
+        closed = False
+
+        async def send_text(self, _text: str) -> None:
+            await asyncio.Event().wait()
+
+        async def close(self) -> None:
+            self.closed = True
+
+    class _NormalSocket:
+        async def send_text(self, text: str) -> None:
+            received.append(text)
+
+    stalled = _StalledSocket()
+    normal = _NormalSocket()
+    manager._connections.update((stalled, normal))
+
+    async def broadcast() -> None:
+        await asyncio.wait_for(manager.broadcast({"hello": "world"}), timeout=1)
+
+    asyncio.run(broadcast())
+
+    assert stalled.closed
+    assert manager._connections == {normal}
+    assert received == ['{"hello": "world"}']

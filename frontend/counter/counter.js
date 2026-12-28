@@ -71,6 +71,7 @@ function renderCounter(counterId, state, token) {
   document.getElementById("switch-counter-btn").addEventListener("click", async () => {
     if (getToken("counter") !== token) return;
     if (await logout("counter")) {
+      ws.close();
       location.reload();
     } else {
       document.getElementById("logout-message").textContent = "Could not log out. Try again.";
@@ -171,7 +172,7 @@ function renderCounter(counterId, state, token) {
   }
 
   syncFromState(state);
-  connectWs(syncFromState);
+  const ws = connectWs(syncFromState, { pollInterval: 15000 });
 }
 
 function replayFlicker(el) {

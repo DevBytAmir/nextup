@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The tests need pytest-asyncio 0.24 or newer.
+
 ### Fixed
 
 - A save that fails no longer changes the queue, a cancelled request can no longer let an older save overwrite a newer one, and the state file is flushed to disk before it replaces the old one.

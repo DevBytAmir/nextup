@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A screen that stops reading no longer holds up the others, switching counters closes the old connection, and staff pages refresh every 15 seconds.
 - The TV no longer goes back to an older number when a slow update arrives, announcements wait for each other instead of cutting off, and saving counters from an outdated admin page no longer undoes another admin's change.
 - The number of counters must be a whole number from 1 to 20, and a huge number no longer freezes the admin page.
+- The API docs title spells the name nextup.
 
 ## [1.0.0] - 2026-09-15
 

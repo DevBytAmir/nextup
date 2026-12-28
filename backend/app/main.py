@@ -21,7 +21,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 
 
 def create_app(data_path: Path) -> FastAPI:
-    app = FastAPI(title="NextUp")
+    app = FastAPI(title="nextup")
     app.state.data_path = data_path
     app.state.queue_state = load_state(data_path)
     app.state.lock = asyncio.Lock()

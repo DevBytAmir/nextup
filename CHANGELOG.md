@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
 ### Changed
 
 - The tests need pytest-asyncio 0.24 or newer.
@@ -74,5 +76,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A requeued ticket gets its own place in line, removed counters leave no stale tickets, and counter pages follow counter changes live.
 - A corrupt state file is set aside and the app starts fresh, and failed saves are reported.
 
-[Unreleased]: https://github.com/DevBytAmir/nextup/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/DevBytAmir/nextup/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/DevBytAmir/nextup/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DevBytAmir/nextup/releases/tag/v1.0.0

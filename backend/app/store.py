@@ -34,11 +34,13 @@ def load_state(path: Path) -> AppState:
 def save_state(path: Path, state: AppState) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(f"{path.suffix}.tmp")
+    saved = state.model_copy(update={"revision": state.revision + 1})
     with tmp_path.open("w", encoding="utf-8") as tmp_file:
-        tmp_file.write(state.model_dump_json(indent=2))
+        tmp_file.write(saved.model_dump_json(indent=2))
         tmp_file.flush()
         os.fsync(tmp_file.fileno())
     os.replace(tmp_path, path)
+    state.revision = saved.revision
     if os.name == "nt":
         return
     try:

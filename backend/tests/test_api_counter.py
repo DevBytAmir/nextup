@@ -197,7 +197,7 @@ async def test_queued_counter_action_rechecks_session(client, app, monkeypatch, 
         assert client.post("/api/counter/call-next", headers=counter_headers).status_code == 200
     if action == "recall-previous":
         assert client.post("/api/counter/done", headers=counter_headers).status_code == 200
-    tickets = client.get("/api/state").json()["tickets"]
+    state = client.get("/api/state").json()
 
     waiting = asyncio.Event()
     lock = app.state.lock
@@ -216,7 +216,9 @@ async def test_queued_counter_action_rechecks_session(client, app, monkeypatch, 
             async with lock:
                 settings = tasks.create_task(
                     ac.post(
-                        "/api/admin/counters", headers=admin_headers, json={"counter_pins": pins}
+                        "/api/admin/counters",
+                        headers=admin_headers,
+                        json={"counter_pins": pins, "counter_count": state["counter_count"]},
                     )
                 )
                 await asyncio.wait_for(waiting.wait(), timeout=5)
@@ -228,7 +230,7 @@ async def test_queued_counter_action_rechecks_session(client, app, monkeypatch, 
 
         assert settings.result().status_code == 200
         assert queued.result().status_code == 401
-        assert (await ac.get("/api/state")).json()["tickets"] == tickets
+        assert (await ac.get("/api/state")).json()["tickets"] == state["tickets"]
 
 
 def test_counter_action_rejects_session_for_unconfigured_counter(client, app):

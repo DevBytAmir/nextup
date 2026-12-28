@@ -21,6 +21,25 @@ def test_load_state_creates_default_file_when_missing(tmp_path):
     assert state.next_number == 1
 
 
+def test_load_state_defaults_legacy_revision_to_zero(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text('{"next_number": 5}', encoding="utf-8")
+
+    state = load_state(path)
+
+    assert state.next_number == 5
+    assert state.revision == 0
+
+
+def test_save_state_increments_and_persists_revision(tmp_path):
+    path = tmp_path / "state.json"
+    state = AppState()
+
+    for revision in (1, 2):
+        save_state(path, state)
+        assert state.revision == load_state(path).revision == revision
+
+
 def test_save_then_load_roundtrips_data(tmp_path):
     path = tmp_path / "nested" / "state.json"
     state = AppState(tickets=[Ticket(number=7, order=7)], next_number=8)

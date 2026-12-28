@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Counter PINs must be 1 to 8 digits, a PIN with other characters no longer causes a server error at login, and a malformed login request no longer echoes the PIN back.
 - Each browser tab keeps its own counter session, and logging out only finishes once the server confirms it.
 - A screen that stops reading no longer holds up the others, switching counters closes the old connection, and staff pages refresh every 15 seconds.
+- The TV no longer goes back to an older number when a slow update arrives, announcements wait for each other instead of cutting off, and saving counters from an outdated admin page no longer undoes another admin's change.
 
 ## [1.0.0] - 2026-09-15
 

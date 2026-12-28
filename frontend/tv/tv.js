@@ -1,6 +1,7 @@
 const POLL_INTERVAL_MS = 10000;
 
 let renderedCounterCount = 0;
+let renderedRevision = -1;
 let previousCalled = {};
 let hasRenderedOnce = false;
 let audioCtx = null;
@@ -89,7 +90,6 @@ function announce(soundMode, text) {
 
 function speak(text) {
   if (typeof speechSynthesis === "undefined") return;
-  speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = 0.95;
   speechSynthesis.speak(utterance);
@@ -123,6 +123,8 @@ function playTone(frequency, startTime, duration) {
 }
 
 function render(state) {
+  if (state.revision < renderedRevision) return;
+  renderedRevision = state.revision;
   if (state.counter_count !== renderedCounterCount) {
     renderCounterTiles(state.counter_count);
   }

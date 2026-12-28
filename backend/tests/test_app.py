@@ -11,6 +11,7 @@ def test_ws_sends_public_view_on_connect(client):
         "tickets": [],
         "next_number": 1,
         "counter_count": 2,
+        "revision": 1,
         "sound_mode": "off",
     }
 

@@ -20,6 +20,7 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "tickets": [],
         "next_number": 1,
         "counter_count": 2,
+        "revision": 1,
         "sound_mode": "off",
     }
 

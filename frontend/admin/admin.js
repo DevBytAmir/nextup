@@ -1,6 +1,8 @@
 requireAuth("admin", initAdminPage);
 
 let currentCounterCount = 0;
+let counterFormCount;
+let latestState;
 
 async function initAdminPage() {
   const app = document.getElementById("app");
@@ -50,10 +52,9 @@ async function initAdminPage() {
   });
 
   const state = await (await apiGet("/api/state")).json();
-  currentCounterCount = state.counter_count;
+  renderTickets(state);
+  renderCounterForm(state);
   const countInput = document.getElementById("counter-count-input");
-  countInput.value = currentCounterCount;
-  renderPinInputs(currentCounterCount);
 
   countInput.addEventListener("input", () => {
     const count = Math.max(1, Number(countInput.value) || 1);
@@ -69,7 +70,6 @@ async function initAdminPage() {
   });
   document.getElementById("save-sound").addEventListener("click", saveSoundMode);
 
-  renderTickets(state);
   connectWs(renderTickets, { pollInterval: 15000 });
 }
 
@@ -129,6 +129,14 @@ function renderPinInputs(count) {
   }).join("");
 }
 
+function renderCounterForm(state) {
+  counterFormCount = state.counter_count;
+  currentCounterCount = state.counter_count;
+  document.getElementById("counter-count-input").value = currentCounterCount;
+  document.getElementById("counter-pin-inputs").innerHTML = "";
+  renderPinInputs(currentCounterCount);
+}
+
 async function saveCounters() {
   const pins = Array.from(document.querySelectorAll("[data-pin-index]")).map((el) =>
     el.value.trim()
@@ -143,16 +151,30 @@ async function saveCounters() {
     message.textContent = "Counter PINs must be 1 to 8 ASCII digits";
     return;
   }
-  const res = await apiPost("/api/admin/counters", "admin", { counter_pins: pins });
+  const res = await apiPost("/api/admin/counters", "admin", {
+    counter_pins: pins,
+    counter_count: counterFormCount,
+  });
   message.textContent = await saveResultMessage(res);
-  if (res.ok) {
-    currentCounterCount = pins.length;
-    document.querySelectorAll("[data-pin-index]").forEach((el) => (el.value = ""));
-    renderPinInputs(currentCounterCount);
+  const stale =
+    res.status === 409 && message.textContent === "The counters changed since the form was loaded";
+  if (res.ok || stale) {
+    const state = await apiGet("/api/state")
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+    if (!state) {
+      message.textContent += ". Could not reload counters. Try again.";
+      return;
+    }
+    renderTickets(state);
+    renderCounterForm(latestState);
+    if (stale) message.textContent = "Another admin changed the counters. Review them and save again.";
   }
 }
 
 function renderTickets(state) {
+  if (latestState && state.revision < latestState.revision) return;
+  latestState = state;
   const container = document.getElementById("ticket-table");
   const groups = { waiting: [], called: [], served: [], skipped: [] };
   for (const ticket of state.tickets) {

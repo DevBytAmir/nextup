@@ -115,6 +115,7 @@ class ReorderRequest(BaseModel):
 
 class CounterPinsRequest(BaseModel):
     counter_pins: list[str]
+    counter_count: int | None = None
 
 
 @router.post("/admin/skip", dependencies=[Depends(require_page("admin"))])
@@ -181,13 +182,19 @@ async def issue_bulk_route(payload: BulkIssueRequest, request: Request) -> dict:
 @router.post("/admin/counters", dependencies=[Depends(require_page("admin"))])
 async def update_counters(payload: CounterPinsRequest, request: Request) -> dict:
     pins = [p.strip() for p in payload.counter_pins]
-    if not pins:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="need at least one counter",
-        )
     async with request.app.state.lock:
-        state = request.app.state.queue_state.model_copy(deep=True)
+        current = request.app.state.queue_state
+        if payload.counter_count not in (None, len(current.settings.counter_pins)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The counters changed since the form was loaded",
+            )
+        if not pins:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="need at least one counter",
+            )
+        state = current.model_copy(deep=True)
         existing_pins = state.settings.counter_pins
         # blank entry = keep the current PIN for that counter
         resolved_pins = [

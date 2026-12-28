@@ -82,6 +82,7 @@ function renderCounter(counterId, state, token) {
   const recallBtn = document.getElementById("recall-btn");
   const doneBtn = document.getElementById("done-btn");
   const message = document.getElementById("counter-message");
+  let renderedRevision = state.revision;
 
   function counterPost(path, body) {
     if (getToken("counter") !== token) {
@@ -155,6 +156,8 @@ function renderCounter(counterId, state, token) {
   });
 
   function syncFromState(latestState) {
+    if (latestState.revision < renderedRevision) return;
+    renderedRevision = latestState.revision;
     const active = latestState.tickets.find(
       (t) => t.status === "called" && t.counter === counterId
     );

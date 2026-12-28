@@ -25,7 +25,7 @@ def test_admin_routes_require_admin_token(client):
         ("/api/admin/requeue", {"number": 1}),
         ("/api/admin/delete", {"number": 1}),
         ("/api/admin/reorder", {"number": 1, "direction": "up"}),
-        ("/api/admin/counters", {"counter_pins": ["5555"]}),
+        ("/api/admin/counters", {"counter_pins": ["5555"], "counter_count": 2}),
         ("/api/admin/sound-mode", {"sound_mode": "beep"}),
         ("/api/admin/issue-bulk", {"count": 5}),
     ]:
@@ -109,7 +109,10 @@ def test_update_counters_changes_pins_and_count(client):
 
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5", "6666", "07777777"]},
+        json={
+            "counter_pins": ["5", "6666", "07777777"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -125,10 +128,54 @@ def test_update_counters_changes_pins_and_count(client):
     assert state["counter_count"] == 3
 
 
+def test_update_counters_rejects_a_form_with_a_stale_counter_count(client, data_path):
+    first_admin = _auth_headers(_login(client, "admin", "9999"))
+    second_admin = _auth_headers(_login(client, "admin", "9999"))
+    count = client.get("/api/state").json()["counter_count"]
+
+    added = client.post(
+        "/api/admin/counters",
+        headers=first_admin,
+        json={"counter_pins": ["", "", "4444"], "counter_count": count},
+    )
+    assert added.status_code == 200
+    latest = client.get("/api/state").json()
+
+    stale = client.post(
+        "/api/admin/counters",
+        headers=second_admin,
+        json={"counter_pins": ["", ""], "counter_count": count},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == "The counters changed since the form was loaded"
+    assert client.get("/api/state").json() == latest
+    persisted = load_state(data_path)
+    assert persisted.settings.counter_pins == ["2222", "3333", "4444"]
+
+
+def test_update_counters_is_not_blocked_by_new_tickets(client):
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    number = _auth_headers(_login(client, "number", "1111"))
+    count = client.get("/api/state").json()["counter_count"]
+    assert client.post("/api/number/issue", headers=number).status_code == 200
+
+    res = client.post(
+        "/api/admin/counters",
+        headers=admin,
+        json={"counter_pins": ["", "", "4444"], "counter_count": count},
+    )
+    assert res.status_code == 200
+
+
 def test_update_counters_rejects_empty_list(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
-        "/api/admin/counters", json={"counter_pins": []}, headers=_auth_headers(admin_token)
+        "/api/admin/counters",
+        json={
+            "counter_pins": [],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
+        headers=_auth_headers(admin_token),
     )
     assert res.status_code == 400
 
@@ -137,7 +184,10 @@ def test_update_counters_blank_pin_keeps_existing_pin(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["1234", "  "]},
+        json={
+            "counter_pins": ["1234", "  "],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -155,7 +205,10 @@ def test_update_counters_rejects_blank_pin_for_new_counter(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["2222", "3333", ""]},
+        json={
+            "counter_pins": ["2222", "3333", ""],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 422
@@ -165,7 +218,12 @@ def test_update_counters_rejects_blank_pin_for_new_counter(client):
 def test_update_counters_rejects_invalid_pin(client, pin):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
-        "/api/admin/counters", json={"counter_pins": [pin]}, headers=_auth_headers(admin_token)
+        "/api/admin/counters",
+        json={
+            "counter_pins": [pin],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
+        headers=_auth_headers(admin_token),
     )
     assert res.status_code == 422
     assert res.json() == {"detail": "Counter PINs must be 1 to 8 ASCII digits"}
@@ -175,7 +233,12 @@ def test_update_counters_rejects_retaining_invalid_pin(client, app):
     app.state.queue_state.settings.counter_pins[0] = "１２３４"
     admin_token = _login(client, "admin", "9999")
     res = client.post(
-        "/api/admin/counters", json={"counter_pins": [""]}, headers=_auth_headers(admin_token)
+        "/api/admin/counters",
+        json={
+            "counter_pins": [""],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
+        headers=_auth_headers(admin_token),
     )
     assert res.status_code == 422
 
@@ -189,7 +252,10 @@ def test_update_counters_blocks_shrink_below_active_counter(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5555"]},
+        json={
+            "counter_pins": ["5555"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 409
@@ -208,7 +274,10 @@ def test_update_counters_blocks_shrink_below_skipped_counter(client):
 
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5555"]},
+        json={
+            "counter_pins": ["5555"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(skip_admin_token),
     )
     assert res.status_code == 409
@@ -223,7 +292,10 @@ def test_update_counters_clears_stale_counter_on_served_tickets(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5555"]},
+        json={
+            "counter_pins": ["5555"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -241,7 +313,10 @@ def test_update_counters_invalidates_existing_counter_sessions(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["5555", "6666"]},
+        json={
+            "counter_pins": ["5555", "6666"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -266,7 +341,9 @@ def test_failed_save_keeps_live_queue_and_counter_sessions(app, data_path, monke
     with monkeypatch.context() as patch:
         patch.setattr(routes, "save_state", fail_save)
         response = client.post(
-            "/api/admin/counters", json={"counter_pins": ["5555"]}, headers=admin_headers
+            "/api/admin/counters",
+            json={"counter_pins": ["5555"], "counter_count": before["counter_count"]},
+            headers=admin_headers,
         )
         assert response.status_code == 500
         assert client.get("/api/state").json() == before
@@ -277,6 +354,7 @@ def test_failed_save_keeps_live_queue_and_counter_sessions(app, data_path, monke
     assert persisted.settings.counter_pins == ["2222", "3333"]
     assert persisted.tickets[0].counter == 2
     assert persisted.next_number == 3
+    assert persisted.revision == before["revision"] + 1
 
 
 def test_update_counters_keeps_unaffected_counter_sessions_valid(client):
@@ -285,7 +363,10 @@ def test_update_counters_keeps_unaffected_counter_sessions_valid(client):
     admin_token = _login(client, "admin", "9999")
     res = client.post(
         "/api/admin/counters",
-        json={"counter_pins": ["", "", "7777"]},
+        json={
+            "counter_pins": ["", "", "7777"],
+            "counter_count": client.get("/api/state").json()["counter_count"],
+        },
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -363,3 +444,9 @@ def test_requeue_ticket_from_served_status(client):
     res = client.post("/api/admin/requeue", json={"number": 1}, headers=_auth_headers(admin_token))
     assert res.status_code == 200
     assert res.json()["status"] == "waiting"
+
+
+def test_update_counters_without_a_count_skips_the_stale_check(client):
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    res = client.post("/api/admin/counters", headers=admin, json={"counter_pins": ["", "", "4444"]})
+    assert res.status_code == 200

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .auth import bearer_token, check_counter_pin, check_pin, require_counter, require_page
-from .models import SoundMode, TicketStatus, public_view
+from .models import AppState, SoundMode, TicketStatus, public_view
 from .queue_logic import (
     call_next,
     delete_ticket,
@@ -61,9 +61,25 @@ async def logout(request: Request) -> dict:
     return {"loggedOut": True}
 
 
-async def _persist_and_broadcast(request: Request) -> None:
-    await asyncio.to_thread(save_state, request.app.state.data_path, request.app.state.queue_state)
-    await request.app.state.manager.broadcast(public_view(request.app.state.queue_state))
+async def _persist_and_broadcast(
+    request: Request, state: AppState, invalidate_counters: tuple[int, ...] = ()
+) -> None:
+    app_state = request.app.state
+    save = asyncio.create_task(asyncio.to_thread(save_state, app_state.data_path, state))
+    cancellation = None
+    while not save.done():
+        try:
+            await asyncio.shield(save)
+        except asyncio.CancelledError as exc:
+            cancellation = exc
+    save.result()
+
+    app_state.queue_state = state
+    for counter in invalidate_counters:
+        app_state.sessions.invalidate_counter(counter)
+    await app_state.manager.broadcast(public_view(state))
+    if cancellation is not None:
+        raise cancellation
 
 
 @router.get("/state")
@@ -74,8 +90,9 @@ async def get_state(request: Request) -> dict:
 @router.post("/number/issue", dependencies=[Depends(require_page("number"))])
 async def issue(request: Request) -> dict:
     async with request.app.state.lock:
-        ticket = issue_number(request.app.state.queue_state)
-        await _persist_and_broadcast(request)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = issue_number(state)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 
 
@@ -95,44 +112,48 @@ class CounterPinsRequest(BaseModel):
 @router.post("/admin/skip", dependencies=[Depends(require_page("admin"))])
 async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        ticket = skip_ticket(request.app.state.queue_state, payload.number)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = skip_ticket(state, payload.number)
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="cannot skip ticket")
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 
 
 @router.post("/admin/requeue", dependencies=[Depends(require_page("admin"))])
 async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        ticket = requeue_ticket(request.app.state.queue_state, payload.number)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = requeue_ticket(state, payload.number)
         if ticket is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="cannot requeue ticket"
             )
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 
 
 @router.post("/admin/delete", dependencies=[Depends(require_page("admin"))])
 async def delete_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        deleted = delete_ticket(request.app.state.queue_state, payload.number)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        deleted = delete_ticket(state, payload.number)
         if not deleted:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ticket not found")
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return {"deleted": True}
 
 
 @router.post("/admin/reorder", dependencies=[Depends(require_page("admin"))])
 async def reorder_route(payload: ReorderRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        moved = reorder_ticket(request.app.state.queue_state, payload.number, payload.direction)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        moved = reorder_ticket(state, payload.number, payload.direction)
         if not moved:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="cannot reorder ticket"
             )
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return {"reordered": True}
 
 
@@ -143,8 +164,9 @@ class BulkIssueRequest(BaseModel):
 @router.post("/admin/issue-bulk", dependencies=[Depends(require_page("admin"))])
 async def issue_bulk_route(payload: BulkIssueRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        tickets = issue_numbers(request.app.state.queue_state, payload.count)
-        await _persist_and_broadcast(request)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        tickets = issue_numbers(state, payload.count)
+        await _persist_and_broadcast(request, state)
     return {"tickets": [t.model_dump(mode="json") for t in tickets]}
 
 
@@ -157,7 +179,7 @@ async def update_counters(payload: CounterPinsRequest, request: Request) -> dict
             detail="need at least one counter",
         )
     async with request.app.state.lock:
-        state = request.app.state.queue_state
+        state = request.app.state.queue_state.model_copy(deep=True)
         existing_pins = state.settings.counter_pins
         # blank entry = keep the current PIN for that counter
         resolved_pins = [
@@ -186,11 +208,12 @@ async def update_counters(payload: CounterPinsRequest, request: Request) -> dict
             if t.status == TicketStatus.SERVED and t.counter is not None and t.counter > new_count:
                 t.counter = None
         state.settings.counter_pins = resolved_pins
-        sessions = request.app.state.sessions
-        for i, old_pin in enumerate(existing_pins, start=1):
-            if i > new_count or resolved_pins[i - 1] != old_pin:
-                sessions.invalidate_counter(i)
-        await _persist_and_broadcast(request)
+        changed_counters = tuple(
+            i
+            for i, old_pin in enumerate(existing_pins, start=1)
+            if i > new_count or resolved_pins[i - 1] != old_pin
+        )
+        await _persist_and_broadcast(request, state, changed_counters)
     return {"counter_count": new_count}
 
 
@@ -201,9 +224,9 @@ class SoundModeRequest(BaseModel):
 @router.post("/admin/sound-mode", dependencies=[Depends(require_page("admin"))])
 async def update_sound_mode(payload: SoundModeRequest, request: Request) -> dict:
     async with request.app.state.lock:
-        state = request.app.state.queue_state
+        state = request.app.state.queue_state.model_copy(deep=True)
         state.settings.sound_mode = payload.sound_mode
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return {"sound_mode": payload.sound_mode.value}
 
 
@@ -215,7 +238,7 @@ async def whoami_route(counter: int = Depends(require_counter)) -> dict:
 @router.post("/counter/call-next")
 async def call_next_route(request: Request, counter: int = Depends(require_counter)) -> dict:
     async with request.app.state.lock:
-        state = request.app.state.queue_state
+        state = request.app.state.queue_state.model_copy(deep=True)
         if has_active_ticket(state, counter):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -224,27 +247,29 @@ async def call_next_route(request: Request, counter: int = Depends(require_count
         ticket = call_next(state, counter)
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="no one waiting")
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 
 
 @router.post("/counter/done")
 async def done_route(request: Request, counter: int = Depends(require_counter)) -> dict:
     async with request.app.state.lock:
-        ticket = mark_done(request.app.state.queue_state, counter)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = mark_done(state, counter)
         if ticket is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="no active ticket for this counter"
             )
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 
 
 @router.post("/counter/recall-previous")
 async def recall_previous_route(request: Request, counter: int = Depends(require_counter)) -> dict:
     async with request.app.state.lock:
-        ticket = recall_previous(request.app.state.queue_state, counter)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = recall_previous(state, counter)
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="nothing to recall")
-        await _persist_and_broadcast(request)
+        await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")

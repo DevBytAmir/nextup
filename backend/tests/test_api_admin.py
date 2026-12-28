@@ -1,3 +1,9 @@
+from fastapi.testclient import TestClient
+
+from backend.app import routes
+from backend.app.store import load_state
+
+
 def _login(client, page, pin, counter=None):
     res = client.post("/api/login", json={"page": page, "pin": pin, "counter": counter})
     return res.json()["token"]
@@ -219,6 +225,35 @@ def test_update_counters_invalidates_existing_counter_sessions(client):
 
     who_after = client.get("/api/counter/whoami", headers=_auth_headers(counter_token))
     assert who_after.status_code == 401
+
+
+def test_failed_save_keeps_live_queue_and_counter_sessions(app, data_path, monkeypatch):
+    client = TestClient(app, raise_server_exceptions=False)
+    _issue_ticket(client)
+    counter_token = _login(client, "counter", "3333", counter=2)
+    counter_headers = _auth_headers(counter_token)
+    for action in ("call-next", "done"):
+        assert client.post(f"/api/counter/{action}", headers=counter_headers).status_code == 200
+    admin_headers = _auth_headers(_login(client, "admin", "9999"))
+    before = client.get("/api/state").json()
+
+    def fail_save(path, state):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(routes, "save_state", fail_save)
+        response = client.post(
+            "/api/admin/counters", json={"counter_pins": ["5555"]}, headers=admin_headers
+        )
+        assert response.status_code == 500
+        assert client.get("/api/state").json() == before
+        assert client.get("/api/counter/whoami", headers=counter_headers).status_code == 200
+
+    _issue_ticket(client)
+    persisted = load_state(data_path)
+    assert persisted.settings.counter_pins == ["2222", "3333"]
+    assert persisted.tickets[0].counter == 2
+    assert persisted.next_number == 3
 
 
 def test_update_counters_keeps_unaffected_counter_sessions_valid(client):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import os
 import time
@@ -33,5 +34,21 @@ def load_state(path: Path) -> AppState:
 def save_state(path: Path, state: AppState) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(f"{path.suffix}.tmp")
-    tmp_path.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+    with tmp_path.open("w", encoding="utf-8") as tmp_file:
+        tmp_file.write(state.model_dump_json(indent=2))
+        tmp_file.flush()
+        os.fsync(tmp_file.fileno())
     os.replace(tmp_path, path)
+    if os.name == "nt":
+        return
+    try:
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        os.fsync(directory)
+    except OSError as exc:
+        if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+    finally:
+        os.close(directory)

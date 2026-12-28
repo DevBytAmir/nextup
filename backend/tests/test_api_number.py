@@ -1,3 +1,13 @@
+import asyncio
+from threading import Event
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from backend.app import routes
+from backend.app.store import load_state, save_state
+
+
 def _login(client, page, pin):
     res = client.post("/api/login", json={"page": page, "pin": pin})
     return res.json()["token"]
@@ -42,3 +52,47 @@ def test_issue_persists_to_disk(client, data_path):
 
     raw = json.loads(data_path.read_text(encoding="utf-8"))
     assert raw["next_number"] == 2
+
+
+async def test_cancelled_issue_holds_lock_until_save_finishes(client, app, data_path, monkeypatch):
+    token = _login(client, "number", "1111")
+    headers = {"Authorization": f"Bearer {token}"}
+    started = asyncio.Event()
+    release = Event()
+    loop = asyncio.get_running_loop()
+
+    def slow_first_save(path, state):
+        if state.next_number == 2:
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(timeout=5)
+        save_state(path, state)
+
+    monkeypatch.setattr(routes, "save_state", slow_first_save)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+        first = asyncio.create_task(api.post("/api/number/issue", headers=headers))
+        second = None
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            for _ in range(2):
+                first.cancel()
+                await asyncio.sleep(0)
+                assert app.state.lock.locked()
+
+            second = asyncio.create_task(api.post("/api/number/issue", headers=headers))
+            await asyncio.sleep(0)
+            assert not second.done()
+            assert (await api.get("/api/state")).json()["tickets"] == []
+
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            response = await second
+            assert response.status_code == 200
+            assert response.json()["number"] == 2
+        finally:
+            release.set()
+            await asyncio.gather(first, return_exceptions=True)
+            if second is not None:
+                await asyncio.gather(second, return_exceptions=True)
+
+    assert [ticket.number for ticket in load_state(data_path).tickets] == [1, 2]

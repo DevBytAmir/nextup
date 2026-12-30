@@ -74,7 +74,7 @@ function renderCounter(counterId, state, token) {
         <button id="call-again-btn" disabled>Call again</button>
         <button id="done-btn" disabled>Done</button>
       </div>
-      <p id="counter-message"></p>
+      <p id="counter-message" role="status"></p>
       <button id="switch-counter-btn" class="link-btn">Switch counter</button>
       <p id="logout-message" class="error" role="alert"></p>
     </div>

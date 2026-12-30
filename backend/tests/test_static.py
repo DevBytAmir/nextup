@@ -45,3 +45,32 @@ def test_tv_page_has_counter_tiles(client):
     assert script.status_code == 200
     assert "renderCounterTiles" in script.text
     assert "counter-tile" in script.text
+
+
+def test_pin_inputs_have_labels_and_errors_have_live_regions(client):
+    pin_pad = client.get("/frontend/shared/pin-pad.js").text
+    assert '<label for="pin-input">Enter PIN</label>' in pin_pad
+    assert 'aria-describedby="pin-error"' in pin_pad
+    assert 'id="pin-error" class="error" role="alert"' in pin_pad
+
+    admin = client.get("/frontend/admin/admin.js").text
+    assert '<label for="counter-pin-${i}">Counter ${i + 1} PIN</label>' in admin
+    assert 'id="counter-pin-${i}"' in admin
+    for message in (
+        "ticket-action-message",
+        "issue-bulk-message",
+        "settings-message",
+        "sound-message",
+    ):
+        assert f'id="{message}" role="status"' in admin
+
+
+def test_ticket_action_buttons_have_clear_accessible_names(client):
+    admin = client.get("/frontend/admin/admin.js").text
+    assert 'aria-label="Move ticket #${ticket.number} up"' in admin
+    assert 'aria-label="Move ticket #${ticket.number} down"' in admin
+    assert 'id="new-day-btn">Start a new day</button>' in admin
+
+    counter = client.get("/frontend/counter/counter.js").text
+    assert 'id="call-again-btn" disabled>Call again</button>' in counter
+    assert 'id="counter-message" role="status"' in counter

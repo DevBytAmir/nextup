@@ -15,7 +15,7 @@ async function initAdminPage() {
       <button id="logout-btn" class="link-btn">Log out</button>
       <p id="logout-message" class="error" role="alert"></p>
       <section id="ticket-table"></section>
-      <p id="ticket-action-message"></p>
+      <p id="ticket-action-message" role="status"></p>
       <section class="settings-panel">
         <h2>New Day</h2>
         <button id="new-day-btn">Start a new day</button>
@@ -26,7 +26,7 @@ async function initAdminPage() {
         <label for="bulk-issue-count">How many numbers to issue at once</label>
         <input id="bulk-issue-count" type="number" min="1" max="200" value="1" />
         <button id="issue-bulk" class="btn-primary">Issue Numbers</button>
-        <p id="issue-bulk-message"></p>
+        <p id="issue-bulk-message" role="status"></p>
       </section>
       <section class="settings-panel">
         <h2>Counters</h2>
@@ -34,18 +34,18 @@ async function initAdminPage() {
         <input id="counter-count-input" type="number" min="1" max="${MAX_COUNTER_COUNT}" value="2" />
         <div id="counter-pin-inputs"></div>
         <button id="save-counters" class="btn-primary">Save Counters</button>
-        <p id="settings-message"></p>
+        <p id="settings-message" role="status"></p>
       </section>
       <section class="settings-panel">
         <h2>Sound</h2>
-        <label>What plays on the TV screen when a number is called</label>
-        <div class="radio-group">
+        <label id="sound-options-label">What plays on the TV screen when a number is called</label>
+        <div class="radio-group" role="group" aria-labelledby="sound-options-label">
           <label><input type="radio" name="sound-mode" value="off" /> Off</label>
           <label><input type="radio" name="sound-mode" value="beep" /> Beep</label>
           <label><input type="radio" name="sound-mode" value="announce" /> Voice announce</label>
         </div>
         <button id="save-sound" class="btn-primary">Save Sound</button>
-        <p id="sound-message"></p>
+        <p id="sound-message" role="status"></p>
       </section>
     </div>
   `;
@@ -148,7 +148,11 @@ function renderPinInputs(count) {
   container.innerHTML = Array.from({ length: count }, (_, i) => {
     const placeholder =
       i < currentCounterCount ? `Counter ${i + 1}, unchanged` : `Counter ${i + 1} PIN`;
-    return `<input data-pin-index="${i}" placeholder="${placeholder}" value="${escapeHtml(existing[i] || "")}" />`;
+    return `<div>
+      <label for="counter-pin-${i}">Counter ${i + 1} PIN</label>
+      <input id="counter-pin-${i}" data-pin-index="${i}" placeholder="${placeholder}"
+        value="${escapeHtml(existing[i] || "")}" inputmode="numeric" aria-describedby="settings-message" />
+    </div>`;
   }).join("");
 }
 
@@ -228,10 +232,12 @@ function ticketRow(ticket, status) {
   const actions = [];
   if (status === "waiting") {
     actions.push(
-      `<button data-action="reorder" data-number="${ticket.number}" data-direction="up">↑</button>`
+      `<button data-action="reorder" data-number="${ticket.number}" data-direction="up"
+        aria-label="Move ticket #${ticket.number} up">↑</button>`
     );
     actions.push(
-      `<button data-action="reorder" data-number="${ticket.number}" data-direction="down">↓</button>`
+      `<button data-action="reorder" data-number="${ticket.number}" data-direction="down"
+        aria-label="Move ticket #${ticket.number} down">↓</button>`
     );
     actions.push(`<button data-action="skip" data-number="${ticket.number}">Skip</button>`);
   }

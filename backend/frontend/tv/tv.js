@@ -18,7 +18,7 @@ function initTvPage() {
       <div class="counters" id="counters"></div>
       <div id="waiting-count">Waiting <span id="waiting-value" class="led-number">0</span></div>
       <p id="estimated-wait" hidden></p>
-      <p id="tv-status" class="tv-status hidden"></p>
+      <p id="tv-status" class="tv-status" role="status"></p>
       <div class="recent">
         <h2>Recently Called</h2>
         <ul id="recent-list"></ul>
@@ -35,13 +35,12 @@ function initTvPage() {
 
   const status = document.getElementById("tv-status");
   const connection = connectWs((state, newBaseline) => {
-    status.classList.add("hidden");
+    status.textContent = "";
     render(state, newBaseline);
   }, {
     pollInterval: POLL_INTERVAL_MS,
     onRefreshError() {
       status.textContent = "Connection issue, retrying...";
-      status.classList.remove("hidden");
     },
   });
   connection.refresh();

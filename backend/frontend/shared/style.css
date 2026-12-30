@@ -374,6 +374,8 @@ button:disabled {
   margin-left: 8px;
 }
 
+.tv-status:empty { margin: 0; }
+
 .tv-status {
   color: var(--danger);
   font-weight: 700;

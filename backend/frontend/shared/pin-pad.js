@@ -3,11 +3,12 @@ function renderPinPad(container, page, onSuccess, options = {}) {
   container.innerHTML = `
     <div class="pin-pad">
       <span class="eyebrow">${eyebrow}</span>
-      <h1>Enter PIN</h1>
+      <h1><label for="pin-input">Enter PIN</label></h1>
       ${sessionEnded ? '<p role="status">Your session ended. Enter your PIN again.</p>' : ""}
-      <input type="password" id="pin-input" inputmode="numeric" autocomplete="off" maxlength="8" />
+      <input type="password" id="pin-input" inputmode="numeric" autocomplete="off" maxlength="8"
+        aria-describedby="pin-error" />
       <button id="pin-submit" class="btn-primary">Enter</button>
-      <p id="pin-error" class="error hidden" role="alert"></p>
+      <p id="pin-error" class="error" role="alert"></p>
       ${onBack ? '<button id="pin-back" class="link-btn">Back</button>' : ""}
     </div>
   `;
@@ -20,7 +21,6 @@ function renderPinPad(container, page, onSuccess, options = {}) {
     if (!pin) return;
     const message = await login(page, pin, counter).catch(() => "Could not log in. Try again.");
     if (message) {
-      error.classList.remove("hidden");
       error.textContent = message;
       input.value = "";
     } else {

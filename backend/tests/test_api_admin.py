@@ -21,10 +21,10 @@ def _issue_ticket(client):
 
 def test_admin_routes_require_admin_token(client):
     for path, body in [
-        ("/api/admin/skip", {"number": 1}),
-        ("/api/admin/requeue", {"number": 1}),
-        ("/api/admin/delete", {"number": 1}),
-        ("/api/admin/reorder", {"number": 1, "direction": "up"}),
+        ("/api/admin/skip", {"number": 1, "day": 0}),
+        ("/api/admin/requeue", {"number": 1, "day": 0}),
+        ("/api/admin/delete", {"number": 1, "day": 0}),
+        ("/api/admin/reorder", {"number": 1, "day": 0, "direction": "up"}),
         ("/api/admin/counters", {"counter_pins": ["5555"], "counter_count": 2}),
         ("/api/admin/sound-mode", {"sound_mode": "beep"}),
         ("/api/admin/issue-bulk", {"count": 5}),
@@ -38,13 +38,13 @@ def test_skip_then_requeue_ticket(client):
     admin_token = _login(client, "admin", "9999")
 
     skip_res = client.post(
-        "/api/admin/skip", json={"number": 1}, headers=_auth_headers(admin_token)
+        "/api/admin/skip", json={"number": 1, "day": 0}, headers=_auth_headers(admin_token)
     )
     assert skip_res.status_code == 200
     assert skip_res.json()["status"] == "skipped"
 
     requeue_res = client.post(
-        "/api/admin/requeue", json={"number": 1}, headers=_auth_headers(admin_token)
+        "/api/admin/requeue", json={"number": 1, "day": 0}, headers=_auth_headers(admin_token)
     )
     assert requeue_res.status_code == 200
     assert requeue_res.json()["status"] == "waiting"
@@ -52,7 +52,9 @@ def test_skip_then_requeue_ticket(client):
 
 def test_skip_unknown_ticket_returns_404(client):
     admin_token = _login(client, "admin", "9999")
-    res = client.post("/api/admin/skip", json={"number": 999}, headers=_auth_headers(admin_token))
+    res = client.post(
+        "/api/admin/skip", json={"number": 999, "day": 0}, headers=_auth_headers(admin_token)
+    )
     assert res.status_code == 404
 
 
@@ -60,7 +62,9 @@ def test_delete_ticket(client):
     _issue_ticket(client)
     admin_token = _login(client, "admin", "9999")
 
-    res = client.post("/api/admin/delete", json={"number": 1}, headers=_auth_headers(admin_token))
+    res = client.post(
+        "/api/admin/delete", json={"number": 1, "day": 0}, headers=_auth_headers(admin_token)
+    )
     assert res.status_code == 200
     assert res.json() == {"deleted": True}
 
@@ -70,7 +74,9 @@ def test_delete_ticket(client):
 
 def test_delete_unknown_ticket_returns_404(client):
     admin_token = _login(client, "admin", "9999")
-    res = client.post("/api/admin/delete", json={"number": 999}, headers=_auth_headers(admin_token))
+    res = client.post(
+        "/api/admin/delete", json={"number": 999, "day": 0}, headers=_auth_headers(admin_token)
+    )
     assert res.status_code == 404
 
 
@@ -81,7 +87,7 @@ def test_reorder_ticket(client):
 
     res = client.post(
         "/api/admin/reorder",
-        json={"number": 2, "direction": "up"},
+        json={"number": 2, "day": 0, "direction": "up"},
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 200
@@ -98,7 +104,7 @@ def test_reorder_invalid_move_returns_404(client):
 
     res = client.post(
         "/api/admin/reorder",
-        json={"number": 1, "direction": "up"},
+        json={"number": 1, "day": 0, "direction": "up"},
         headers=_auth_headers(admin_token),
     )
     assert res.status_code == 404
@@ -282,7 +288,7 @@ def test_update_counters_blocks_shrink_below_skipped_counter(client):
     client.post("/api/counter/call-next", headers=_auth_headers(counter_token))
     skip_admin_token = _login(client, "admin", "9999")
     skip_res = client.post(
-        "/api/admin/skip", json={"number": 1}, headers=_auth_headers(skip_admin_token)
+        "/api/admin/skip", json={"number": 1, "day": 0}, headers=_auth_headers(skip_admin_token)
     )
     assert skip_res.status_code == 200
     assert skip_res.json()["counter"] == 2
@@ -456,7 +462,9 @@ def test_requeue_ticket_from_served_status(client):
     client.post("/api/counter/done", headers=_auth_headers(counter_token))
 
     admin_token = _login(client, "admin", "9999")
-    res = client.post("/api/admin/requeue", json={"number": 1}, headers=_auth_headers(admin_token))
+    res = client.post(
+        "/api/admin/requeue", json={"number": 1, "day": 0}, headers=_auth_headers(admin_token)
+    )
     assert res.status_code == 200
     assert res.json()["status"] == "waiting"
 
@@ -465,3 +473,80 @@ def test_update_counters_without_a_count_skips_the_stale_check(client):
     admin = _auth_headers(_login(client, "admin", "9999"))
     res = client.post("/api/admin/counters", headers=admin, json={"counter_pins": ["", "", "4444"]})
     assert res.status_code == 200
+
+
+def test_new_day_persists_and_broadcasts_without_revoking_sessions(client, data_path):
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    number = _auth_headers(_login(client, "number", "1111"))
+    counter = _auth_headers(_login(client, "counter", "2222", counter=1))
+    client.post("/api/admin/sound-mode", json={"sound_mode": "beep"}, headers=admin)
+    client.post("/api/number/issue", headers=number)
+    client.post("/api/counter/call-next", headers=counter)
+    before = load_state(data_path)
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["tickets"][0]["status"] == "called"
+        response = client.post("/api/admin/new-day", headers=admin)
+        assert response.status_code == 200
+        assert response.json() == {"day": 1}
+        update = ws.receive_json()
+
+    saved = load_state(data_path)
+    assert saved.settings == before.settings
+    assert saved.tickets == update["tickets"] == []
+    assert saved.next_number == update["next_number"] == 1
+    assert saved.day == update["day"] == 1
+    assert update["sound_mode"] == "beep"
+    assert update["revision"] == before.revision + 1
+    assert client.get("/api/state").json() == update
+
+    assert client.get("/api/counter/whoami", headers=counter).status_code == 200
+    assert client.post("/api/number/issue", headers=number).json()["number"] == 1
+    assert client.post("/api/admin/new-day", headers=admin).status_code == 200
+
+
+def test_new_day_rejects_missing_and_non_admin_sessions(client):
+    _issue_ticket(client)
+    before = client.get("/api/state").json()
+    number = _auth_headers(_login(client, "number", "1111"))
+    counter = _auth_headers(_login(client, "counter", "2222", counter=1))
+
+    for headers in ({}, number, counter):
+        assert client.post("/api/admin/new-day", headers=headers).status_code == 401
+
+    assert client.get("/api/state").json() == before
+
+
+@pytest.mark.parametrize(
+    ("action", "body"),
+    [
+        ("skip", {"number": 1}),
+        ("requeue", {"number": 1}),
+        ("delete", {"number": 1}),
+        ("reorder", {"number": 1, "direction": "down"}),
+    ],
+)
+def test_admin_ticket_action_rejects_missing_and_prior_day(client, data_path, action, body):
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    bulk = {"count": 2}
+    assert client.post("/api/admin/issue-bulk", headers=admin, json=bulk).status_code == 200
+    previous = client.get("/api/state").json()
+    assert client.post("/api/admin/new-day", headers=admin).status_code == 200
+    assert client.post("/api/admin/issue-bulk", headers=admin, json=bulk).status_code == 200
+    current = client.get("/api/state").json()
+    path = f"/api/admin/{action}"
+
+    if action == "requeue":
+        skip = {**body, "day": current["day"]}
+        assert client.post("/api/admin/skip", headers=admin, json=skip).status_code == 200
+        current = client.get("/api/state").json()
+
+    saved = data_path.read_bytes()
+    assert client.post(path, headers=admin, json=body).status_code == 422
+    stale = client.post(path, headers=admin, json={**body, "day": previous["day"]})
+
+    assert stale.status_code == 409
+    assert stale.json() == {"detail": "The queue day changed. Refresh and try again."}
+    assert client.get("/api/state").json() == current
+    assert data_path.read_bytes() == saved
+    assert client.post(path, headers=admin, json={**body, "day": current["day"]}).status_code == 200

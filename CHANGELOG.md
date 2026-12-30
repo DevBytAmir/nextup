@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Docker support: a Dockerfile and a Compose file that keeps the queue in a named volume.
+- Start a new day on the admin page clears the queue and starts numbering again from 1.
 
 ## [1.1.0] - 2026-12-28
 

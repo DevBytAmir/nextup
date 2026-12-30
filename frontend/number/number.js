@@ -16,9 +16,21 @@ function initNumberPage() {
   const recentList = document.getElementById("recent-list");
   const lastIssued = document.getElementById("last-issued");
   const issued = [];
+  let day = -1;
+
+  function syncDay(nextDay) {
+    if (nextDay <= day) return;
+    day = nextDay;
+    issued.length = 0;
+    lastIssued.textContent = "";
+    recentList.textContent = "";
+  }
+
+  const ws = connectWs((state) => syncDay(state.day), { pollInterval: 15000 });
 
   document.getElementById("logout-btn").addEventListener("click", async () => {
     if (await logout("number")) {
+      ws.close();
       location.reload();
     } else {
       document.getElementById("logout-message").textContent = "Could not log out. Try again.";
@@ -29,6 +41,8 @@ function initNumberPage() {
     const res = await apiPost("/api/number/issue", "number");
     if (!res.ok) return;
     const ticket = await res.json();
+    if (ticket.day < day) return;
+    syncDay(ticket.day);
     issued.unshift(ticket.number);
     issued.length = Math.min(issued.length, 5);
     lastIssued.innerHTML = `Last issued <span class="led-number">#${ticket.number}</span>`;

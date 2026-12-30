@@ -29,6 +29,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 - **Live on every screen.** Each change goes out over a WebSocket, so the TV, the counters and the admin page all update at once.
 - **Staff pages behind PINs.** Each counter has its own PIN, and changing a PIN or removing a counter logs its sessions out. The TV is public and never receives a PIN.
 - **Full control from the admin page.** Skip, requeue, reorder or delete tickets, issue numbers in bulk, and change the number of counters while the queue is running.
+- **Start a new day.** Clear all tickets and start again at number 1 with the same PINs and settings.
 - **Announcements on the TV.** A beep, or a spoken "Number 12, please go to counter 2", when a number is called.
 - **No database.** The queue lives in `data/state.json`, written atomically after every change, and a corrupt file is set aside instead of stopping the app.
 - **Docker support.** Run the app with Docker Compose and keep the queue in a named volume.
@@ -39,7 +40,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 | --- | --- | --- |
 | Issue number | `/number` | The person at the door, with the numbering PIN |
 | Counter | `/counter` | Staff at each counter, with that counter's PIN |
-| Admin | `/admin` | Whoever runs the queue, with the admin PIN |
+| Admin | `/admin` | Whoever runs the queue, with the admin PIN. Use this page to start a new day. |
 | TV | `/tv` | Everyone waiting. Public and read-only |
 
 ## Run it
@@ -89,6 +90,12 @@ The default PINs are `1111` for issuing numbers, `2222` and `3333` for counters 
 - **The numbering and admin PINs** live in `data/state.json`, which is created on the first start. Stop the app, edit `numbering_pin` and `admin_pin`, and start it again.
 
 The TV's sound setting is on the admin page. Browsers only play sound after a click, so tap the TV screen once after opening it.
+
+## API notes
+
+Send the `day` from `GET /api/state` with the ticket `number` for admin skip, requeue,
+delete and reorder, and for counter Done when it names a ticket. If the day
+has changed, the server returns HTTP 409. Refresh the queue before trying again.
 
 ## Development
 

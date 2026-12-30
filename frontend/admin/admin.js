@@ -17,6 +17,11 @@ async function initAdminPage() {
       <section id="ticket-table"></section>
       <p id="ticket-action-message"></p>
       <section class="settings-panel">
+        <h2>New Day</h2>
+        <button id="new-day-btn">Start a new day</button>
+        <p id="new-day-message" role="status"></p>
+      </section>
+      <section class="settings-panel">
         <h2>Issue Numbers</h2>
         <label for="bulk-issue-count">How many numbers to issue at once</label>
         <input id="bulk-issue-count" type="number" min="1" max="200" value="1" />
@@ -72,7 +77,20 @@ async function initAdminPage() {
   });
   document.getElementById("save-sound").addEventListener("click", saveSoundMode);
 
+  document.getElementById("new-day-btn").addEventListener("click", newDay);
+
   connectWs(renderTickets, { pollInterval: 15000 });
+}
+
+async function newDay(event) {
+  if (!window.confirm("Clear all tickets and start numbering again from 1?")) return;
+  const button = event.currentTarget;
+  const message = document.getElementById("new-day-message");
+  button.disabled = true;
+  message.textContent = "";
+  const res = await apiPost("/api/admin/new-day", "admin").catch(() => null);
+  message.textContent = res?.ok ? "Started a new day" : "Could not start a new day";
+  button.disabled = false;
 }
 
 const MAX_BULK_ISSUE = 200;
@@ -205,7 +223,7 @@ function renderTickets(state) {
 
   container.querySelectorAll("[data-action]").forEach((el) => {
     el.addEventListener("click", () =>
-      handleAction(el.dataset.action, Number(el.dataset.number), el.dataset.direction)
+      handleAction(el.dataset.action, Number(el.dataset.number), el.dataset.direction, state.day)
     );
   });
 }
@@ -239,12 +257,18 @@ const ACTION_PATHS = {
   reorder: "/api/admin/reorder",
 };
 
-async function handleAction(action, number, direction) {
-  const body = action === "reorder" ? { number, direction } : { number };
+async function handleAction(action, number, direction, day) {
+  const body = action === "reorder" ? { number, day, direction } : { number, day };
   const res = await apiPost(ACTION_PATHS[action], "admin", body);
   const message = document.getElementById("ticket-action-message");
   if (!res.ok) {
     const errorBody = await res.json().catch(() => null);
+    if (res.status === 409) {
+      const state = await apiGet("/api/state")
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
+      if (state) renderTickets(state);
+    }
     message.textContent = errorBody?.detail || `Failed to ${action} ticket #${number}`;
   } else {
     message.textContent = "";

@@ -21,6 +21,7 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "next_number": 1,
         "counter_count": 2,
         "revision": 1,
+        "day": 0,
         "sound_mode": "off",
     }
 

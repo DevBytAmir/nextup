@@ -35,6 +35,7 @@ class Settings(BaseModel):
 
 class AppState(BaseModel):
     revision: int = 0
+    day: int = 0
     tickets: list[Ticket] = Field(default_factory=list)
     next_number: int = 1
     next_order: int = 1
@@ -46,6 +47,7 @@ def public_view(state: AppState) -> dict:
     """State as sent to clients: tickets + numbering only, never PINs."""
     return {
         "revision": state.revision,
+        "day": state.day,
         "tickets": [t.model_dump(mode="json") for t in state.tickets],
         "next_number": state.next_number,
         "counter_count": len(state.settings.counter_pins),

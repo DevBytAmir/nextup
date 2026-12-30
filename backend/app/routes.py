@@ -26,6 +26,7 @@ from .queue_logic import (
     reorder_ticket,
     requeue_ticket,
     skip_ticket,
+    start_new_day,
 )
 from .store import save_state
 
@@ -101,15 +102,15 @@ async def issue(request: Request) -> dict:
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = issue_number(state)
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return {**ticket.model_dump(mode="json"), "day": state.day}
 
 
 class TicketNumberRequest(BaseModel):
     number: int
+    day: int
 
 
-class ReorderRequest(BaseModel):
-    number: int
+class ReorderRequest(TicketNumberRequest):
     direction: str
 
 
@@ -118,10 +119,28 @@ class CounterPinsRequest(BaseModel):
     counter_count: int | None = None
 
 
+def _check_ticket_day(state: AppState, day: int) -> None:
+    if day != state.day:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The queue day changed. Refresh and try again.",
+        )
+
+
+@router.post("/admin/new-day", dependencies=[Depends(require_page("admin"))])
+async def new_day_route(request: Request) -> dict:
+    async with request.app.state.lock:
+        state = request.app.state.queue_state.model_copy(deep=True)
+        start_new_day(state)
+        await _persist_and_broadcast(request, state)
+    return {"day": state.day}
+
+
 @router.post("/admin/skip", dependencies=[Depends(require_page("admin"))])
 async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
         state = request.app.state.queue_state.model_copy(deep=True)
+        _check_ticket_day(state, payload.day)
         ticket = skip_ticket(state, payload.number)
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="cannot skip ticket")
@@ -133,6 +152,7 @@ async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
 async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
         state = request.app.state.queue_state.model_copy(deep=True)
+        _check_ticket_day(state, payload.day)
         ticket = requeue_ticket(state, payload.number)
         if ticket is None:
             raise HTTPException(
@@ -146,6 +166,7 @@ async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
 async def delete_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
         state = request.app.state.queue_state.model_copy(deep=True)
+        _check_ticket_day(state, payload.day)
         deleted = delete_ticket(state, payload.number)
         if not deleted:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ticket not found")
@@ -157,6 +178,7 @@ async def delete_route(payload: TicketNumberRequest, request: Request) -> dict:
 async def reorder_route(payload: ReorderRequest, request: Request) -> dict:
     async with request.app.state.lock:
         state = request.app.state.queue_state.model_copy(deep=True)
+        _check_ticket_day(state, payload.day)
         moved = reorder_ticket(state, payload.number, payload.direction)
         if not moved:
             raise HTTPException(
@@ -276,20 +298,22 @@ async def call_next_route(request: Request) -> dict:
     return ticket.model_dump(mode="json")
 
 
-class DoneRequest(BaseModel):
-    number: int | None = None
+class DoneCurrentRequest(BaseModel):
+    number: None = None
 
 
 @router.post("/counter/done", dependencies=[Depends(require_counter)])
-async def done_route(request: Request, payload: DoneRequest | None = None) -> dict:
+async def done_route(
+    request: Request, payload: TicketNumberRequest | DoneCurrentRequest | None = None
+) -> dict:
     async with request.app.state.lock:
         counter = await _require_configured_counter(request)
         state = request.app.state.queue_state.model_copy(deep=True)
+        if isinstance(payload, TicketNumberRequest):
+            _check_ticket_day(state, payload.day)
         ticket = mark_done(state, counter)
-        if (
-            payload
-            and payload.number is not None
-            and (ticket is None or ticket.number != payload.number)
+        if isinstance(payload, TicketNumberRequest) and (
+            ticket is None or ticket.number != payload.number
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="active ticket has changed"

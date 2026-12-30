@@ -83,6 +83,7 @@ function renderCounter(counterId, state, token) {
   const doneBtn = document.getElementById("done-btn");
   const message = document.getElementById("counter-message");
   let renderedRevision = state.revision;
+  let renderedDay = state.day;
 
   function counterPost(path, body) {
     if (getToken("counter") !== token) {
@@ -111,6 +112,7 @@ function renderCounter(counterId, state, token) {
   }
 
   callBtn.addEventListener("click", async () => {
+    const day = renderedDay;
     const res = await counterPost("/api/counter/call-next");
     if (!res) return;
     if (res.status === 409) {
@@ -122,10 +124,12 @@ function renderCounter(counterId, state, token) {
       return;
     }
     if (!res.ok) return;
-    showActive(await res.json());
+    const ticket = await res.json();
+    if (day === renderedDay) showActive(ticket);
   });
 
   recallBtn.addEventListener("click", async () => {
+    const day = renderedDay;
     const res = await counterPost("/api/counter/recall-previous");
     if (!res) return;
     if (res.status === 404) {
@@ -133,19 +137,27 @@ function renderCounter(counterId, state, token) {
       return;
     }
     if (!res.ok) return;
-    showActive(await res.json());
+    const ticket = await res.json();
+    if (day === renderedDay) showActive(ticket);
   });
 
   doneBtn.addEventListener("click", async () => {
     const number = Number(currentNumber.textContent.slice(1));
-    const res = await counterPost("/api/counter/done", { number });
+    const day = renderedDay;
+    const res = await counterPost("/api/counter/done", { number, day });
     if (!res) return;
     if (res.status === 409) {
-      const latest = await apiGet("/api/state").catch(() => null);
-      if (latest?.ok) syncFromState(await latest.json());
-      message.textContent = "That ticket is no longer yours to finish";
+      const body = await res.json().catch(() => null);
+      const latest = await apiGet("/api/state")
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
+      if (latest) syncFromState(latest);
+      message.textContent = body?.detail === "active ticket has changed"
+        ? "That ticket is no longer yours to finish"
+        : body?.detail || "Could not finish that ticket. Refresh and try again.";
       return;
     }
+    if (day !== renderedDay) return;
     if (res.status === 404) {
       message.textContent = "That ticket is no longer yours to finish";
       showIdle();
@@ -157,7 +169,9 @@ function renderCounter(counterId, state, token) {
 
   function syncFromState(latestState) {
     if (latestState.revision < renderedRevision) return;
+    const dayChanged = latestState.day !== renderedDay;
     renderedRevision = latestState.revision;
+    renderedDay = latestState.day;
     const active = latestState.tickets.find(
       (t) => t.status === "called" && t.counter === counterId
     );
@@ -165,7 +179,7 @@ function renderCounter(counterId, state, token) {
       ? null
       : currentNumber.textContent;
     if (active) {
-      if (shownNumber !== `#${active.number}`) {
+      if (dayChanged || shownNumber !== `#${active.number}`) {
         showActive(active);
       }
     } else if (shownNumber !== null) {

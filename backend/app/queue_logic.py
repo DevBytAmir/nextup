@@ -3,6 +3,13 @@ from __future__ import annotations
 from .models import AppState, Ticket, TicketStatus
 
 
+def start_new_day(state: AppState) -> None:
+    state.tickets.clear()
+    state.next_number = 1
+    state.next_order = 1
+    state.day += 1
+
+
 def issue_number(state: AppState) -> Ticket:
     ticket = Ticket(
         number=state.next_number,

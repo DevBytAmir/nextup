@@ -106,26 +106,28 @@ def test_done_with_stale_number_leaves_the_current_ticket_active(client):
 
     first = client.post("/api/counter/call-next", headers=counter_headers).json()
     skipped = client.post(
-        "/api/admin/skip", headers=admin_headers, json={"number": first["number"]}
+        "/api/admin/skip", headers=admin_headers, json={"number": first["number"], "day": 0}
     )
     assert skipped.status_code == 200
     second = client.post("/api/counter/call-next", headers=counter_headers).json()
 
     stale = client.post(
-        "/api/counter/done", headers=counter_headers, json={"number": first["number"]}
+        "/api/counter/done", headers=counter_headers, json={"number": first["number"], "day": 0}
     )
     assert stale.status_code == 409
     assert client.get("/api/state").json()["tickets"] == [skipped.json(), second]
 
     done = client.post(
-        "/api/counter/done", headers=counter_headers, json={"number": second["number"]}
+        "/api/counter/done", headers=counter_headers, json={"number": second["number"], "day": 0}
     )
     assert done.status_code == 200
     assert done.json()["number"] == second["number"]
     assert done.json()["status"] == "served"
 
     assert (
-        client.post("/api/counter/done", headers=counter_headers, json={"number": 2}).status_code
+        client.post(
+            "/api/counter/done", headers=counter_headers, json={"number": 2, "day": 0}
+        ).status_code
         == 409
     )
     assert client.post("/api/counter/done", headers=counter_headers, json={}).status_code == 404
@@ -237,3 +239,34 @@ def test_counter_action_rejects_session_for_unconfigured_counter(client, app):
     token = app.state.sessions.create("counter", 3)
     res = client.post("/api/counter/call-next", headers=_auth_headers(token))
     assert res.status_code == 401
+
+
+def test_numbered_done_rejects_missing_and_prior_day(client, data_path):
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    counter = _auth_headers(_login(client, "counter", "2222", counter=1))
+    bulk = {"count": 1}
+    assert client.post("/api/admin/issue-bulk", headers=admin, json=bulk).status_code == 200
+    old_ticket = client.post("/api/counter/call-next", headers=counter).json()
+    previous = client.get("/api/state").json()
+
+    assert client.post("/api/admin/new-day", headers=admin).status_code == 200
+    assert client.post("/api/admin/issue-bulk", headers=admin, json=bulk).status_code == 200
+    new_ticket = client.post("/api/counter/call-next", headers=counter).json()
+    current = client.get("/api/state").json()
+    assert old_ticket["number"] == new_ticket["number"] == 1
+    saved = data_path.read_bytes()
+
+    assert client.post("/api/counter/done", headers=counter, json={"number": 1}).status_code == 422
+    stale = client.post(
+        "/api/counter/done", headers=counter, json={"number": 1, "day": previous["day"]}
+    )
+    assert stale.status_code == 409
+    assert stale.json() == {"detail": "The queue day changed. Refresh and try again."}
+    assert client.get("/api/state").json() == current
+    assert data_path.read_bytes() == saved
+
+    done = client.post(
+        "/api/counter/done", headers=counter, json={"number": 1, "day": current["day"]}
+    )
+    assert done.status_code == 200
+    assert done.json()["status"] == "served"

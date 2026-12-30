@@ -9,6 +9,7 @@ from backend.app.queue_logic import (
     reorder_ticket,
     requeue_ticket,
     skip_ticket,
+    start_new_day,
 )
 
 
@@ -307,3 +308,23 @@ def test_reorder_ticket_rejects_unknown_direction():
     issue_number(state)
     issue_number(state)
     assert reorder_ticket(state, number=1, direction="sideways") is False
+
+
+def test_start_new_day_clears_all_ticket_statuses_and_restarts_numbering():
+    state = AppState()
+    issue_numbers(state, 4)
+    call_next(state, counter=1)
+    mark_done(state, counter=1)
+    call_next(state, counter=2)
+    skip_ticket(state, 3)
+    settings = state.settings.model_copy(deep=True)
+    sequence = state.next_sequence
+
+    start_new_day(state)
+
+    assert state.tickets == []
+    assert state.settings == settings
+    assert state.next_sequence == sequence
+    assert state.day == 1
+    ticket = issue_number(state)
+    assert (ticket.number, ticket.order) == (1, 1)

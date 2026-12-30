@@ -31,6 +31,7 @@ def test_public_view_excludes_settings_and_pins():
         "next_number": 2,
         "counter_count": 2,
         "revision": 0,
+        "day": 0,
         "sound_mode": "off",
     }
     assert "settings" not in view

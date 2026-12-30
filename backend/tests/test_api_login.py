@@ -66,7 +66,9 @@ def test_logout_revokes_the_token(client):
     assert logout_res.status_code == 200
 
     res = client.post(
-        "/api/admin/skip", json={"number": 1}, headers={"Authorization": f"Bearer {token}"}
+        "/api/admin/skip",
+        json={"number": 1, "day": 0},
+        headers={"Authorization": f"Bearer {token}"},
     )
     assert res.status_code == 401
 

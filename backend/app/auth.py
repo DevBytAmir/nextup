@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
+from math import ceil
+from time import monotonic
 
 from fastapi import HTTPException, Request, status
 
@@ -29,6 +31,39 @@ def check_counter_pin(counter: int, pin: str, settings: Settings) -> bool:
     if counter < 1 or counter > len(settings.counter_pins):
         return False
     return _matches_pin(pin, settings.counter_pins[counter - 1])
+
+
+class PinAttempts:
+    limit = 5
+    window_seconds = 60
+    cooldown_seconds = 30
+
+    def __init__(self) -> None:
+        self._failures: dict[tuple[str, str], tuple[int, float]] = {}
+        self._next_cleanup = 0.0
+
+    def retry_after(self, key: tuple[str, str]) -> int:
+        now = monotonic()
+        if now >= self._next_cleanup:
+            self._failures = {
+                key: attempt for key, attempt in self._failures.items() if attempt[1] > now
+            }
+            self._next_cleanup = now + self.window_seconds
+        count, deadline = self._failures.get(key, (0, now))
+        return max(0, ceil(deadline - now)) if count >= self.limit else 0
+
+    def record_failure(self, key: tuple[str, str]) -> None:
+        now = monotonic()
+        count, deadline = self._failures.get(key, (0, now))
+        if deadline <= now:
+            count, deadline = 0, now + self.window_seconds
+        count += 1
+        if count == self.limit:
+            deadline = now + self.cooldown_seconds
+        self._failures[key] = (count, deadline)
+
+    def clear(self, key: tuple[str, str]) -> None:
+        self._failures.pop(key, None)
 
 
 class SessionStore:

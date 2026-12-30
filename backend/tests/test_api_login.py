@@ -1,4 +1,7 @@
+import httpx
 import pytest
+
+from backend.app import auth
 
 
 def test_login_with_correct_pin_returns_token(client):
@@ -76,3 +79,60 @@ def test_logout_revokes_the_token(client):
 def test_logout_without_a_token_does_not_error(client):
     res = client.post("/api/logout")
     assert res.status_code == 200
+
+
+def test_pin_cooldown_expires_even_with_attempts_during_the_pause(client, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    wrong = {"page": "admin", "pin": "0000"}
+    correct = {"page": "admin", "pin": "9999"}
+
+    for _ in range(5):
+        assert client.post("/api/login", json=wrong).status_code == 401
+    blocked = client.post("/api/login", json=correct)
+    assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == "30"
+    assert blocked.json() == {"detail": "Too many PIN attempts. Try again in 30 seconds."}
+
+    now += 29
+    retry = client.post("/api/login", json=wrong)
+    assert retry.status_code == 429
+    assert retry.headers["Retry-After"] == "1"
+
+    now += 1
+    assert client.post("/api/login", json=correct).status_code == 200
+
+
+async def test_pin_cooldown_is_scoped_to_the_client_address_and_page(app):
+    first = httpx.ASGITransport(app=app, client=("192.0.2.1", 1234))
+    second = httpx.ASGITransport(app=app, client=("192.0.2.2", 1234))
+    async with (
+        httpx.AsyncClient(transport=first, base_url="http://test") as first_client,
+        httpx.AsyncClient(transport=second, base_url="http://test") as second_client,
+    ):
+        wrong = {"page": "admin", "pin": "0000"}
+        for _ in range(5):
+            assert (await first_client.post("/api/login", json=wrong)).status_code == 401
+        assert (await first_client.post("/api/login", json=wrong)).status_code == 429
+
+        correct = {"page": "admin", "pin": "9999"}
+        assert (await second_client.post("/api/login", json=correct)).status_code == 200
+        numbering = {"page": "number", "pin": "1111"}
+        assert (await first_client.post("/api/login", json=numbering)).status_code == 200
+
+
+def test_login_success_and_failure_window_reset_the_pin_failure_count(client, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    wrong = {"page": "admin", "pin": "0000"}
+    correct = {"page": "admin", "pin": "9999"}
+
+    for _ in range(4):
+        assert client.post("/api/login", json=wrong).status_code == 401
+    assert client.post("/api/login", json=correct).status_code == 200
+    for _ in range(4):
+        assert client.post("/api/login", json=wrong).status_code == 401
+
+    now += 60
+    assert client.post("/api/login", json=wrong).status_code == 401
+    assert client.post("/api/login", json=correct).status_code == 200

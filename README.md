@@ -103,6 +103,9 @@ Docker, use the commented environment section in `compose.yaml` to pass in your 
 
 Existing state files keep their PINs even if you change the environment variables.
 
+Five wrong PIN attempts within one minute pause login for 30 seconds for that client
+address and page. Other addresses and pages can still log in.
+
 To change saved PINs:
 
 - **Counter PINs** and the number of counters are changed on the admin page.

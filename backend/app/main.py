@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .auth import SessionStore
+from .auth import PinAttempts, SessionStore
 from .models import public_view
 from .routes import login, router
 from .store import load_state
@@ -27,6 +27,7 @@ def create_app(data_path: Path) -> FastAPI:
     app.state.lock = asyncio.Lock()
     app.state.manager = ConnectionManager()
     app.state.sessions = SessionStore()
+    app.state.pin_attempts = PinAttempts()
     app.include_router(router)
 
     @app.exception_handler(RequestValidationError)

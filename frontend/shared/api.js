@@ -24,11 +24,16 @@ async function login(page, pin, counter) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ page, pin, counter }),
   });
-  if (!res.ok) return false;
+  if (res.status === 401) return "Wrong PIN";
+  if (res.status === 429) {
+    const body = await res.json().catch(() => null);
+    return body?.detail || "Too many PIN attempts. Try again shortly.";
+  }
+  if (!res.ok) return "Could not log in. Try again.";
   const data = await res.json();
   if (page === "counter") sessionStorage.setItem(COUNTER_ID_KEY, counter);
   setToken(page, data.token);
-  return true;
+  return null;
 }
 
 async function logout(page) {

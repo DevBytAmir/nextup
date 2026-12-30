@@ -6,7 +6,7 @@ function renderPinPad(container, page, onSuccess, options = {}) {
       <h1>Enter PIN</h1>
       <input type="password" id="pin-input" inputmode="numeric" autocomplete="off" maxlength="8" />
       <button id="pin-submit" class="btn-primary">Enter</button>
-      <p id="pin-error" class="error hidden">Wrong PIN</p>
+      <p id="pin-error" class="error hidden" role="alert"></p>
       ${onBack ? '<button id="pin-back" class="link-btn">Back</button>' : ""}
     </div>
   `;
@@ -17,12 +17,13 @@ function renderPinPad(container, page, onSuccess, options = {}) {
   async function submit() {
     const pin = input.value.trim();
     if (!pin) return;
-    const ok = await login(page, pin, counter);
-    if (ok) {
-      onSuccess();
-    } else {
+    const message = await login(page, pin, counter).catch(() => "Could not log in. Try again.");
+    if (message) {
       error.classList.remove("hidden");
+      error.textContent = message;
       input.value = "";
+    } else {
+      onSuccess();
     }
   }
 

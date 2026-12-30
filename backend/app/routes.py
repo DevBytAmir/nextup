@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .auth import (
+    PinAttempts,
     bearer_token,
     check_counter_pin,
     check_pin,
@@ -51,14 +52,29 @@ class LoginResponse(BaseModel):
 async def login(payload: LoginRequest, request: Request) -> LoginResponse:
     if payload.page not in _VALID_PAGES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="unknown page")
+    counter = payload.counter
+    if payload.page == "counter" and counter is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="counter required")
+
+    attempts: PinAttempts = request.app.state.pin_attempts
+    key = (request.client.host if request.client else "", payload.page)
+    retry_after = attempts.retry_after(key)
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Too many PIN attempts. Try again in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     settings = request.app.state.queue_state.settings
-    if payload.page == "counter":
-        if payload.counter is None:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="counter required")
-        if not check_counter_pin(payload.counter, payload.pin, settings):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid pin")
-    elif not check_pin(payload.page, payload.pin, settings):
+    if payload.page == "counter" and counter is not None:
+        valid = check_counter_pin(counter, payload.pin, settings)
+    else:
+        valid = check_pin(payload.page, payload.pin, settings)
+    if not valid:
+        attempts.record_failure(key)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid pin")
+    attempts.clear(key)
     token = request.app.state.sessions.create(payload.page, payload.counter)
     return LoginResponse(token=token, counter=payload.counter)
 

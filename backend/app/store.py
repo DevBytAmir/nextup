@@ -55,10 +55,18 @@ def load_state(path: Path) -> AppState:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         state = AppState.model_validate(data)
-    except (json.JSONDecodeError, ValidationError):
-        backup_path = path.with_suffix(f"{path.suffix}.corrupt-{int(time.time())}")
+    except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+        state = default_state()
+        backup_path = path.with_suffix(f"{path.suffix}.corrupt-{time.time_ns()}")
+        if isinstance(exc, json.JSONDecodeError):
+            reason = f"invalid JSON at line {exc.lineno}, column {exc.colno}"
+        elif isinstance(exc, UnicodeDecodeError):
+            reason = "invalid UTF-8"
+        else:
+            reason = "invalid state schema"
         path.rename(backup_path)
-        return _save_initialized_state(path, default_state())
+        logger.warning("Archived corrupt state at %s (%s)", backup_path, reason)
+        return _save_initialized_state(path, state)
     if _PIN_FIELDS - state.settings.model_fields_set:
         return _save_initialized_state(path, state)
     return state

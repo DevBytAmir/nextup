@@ -143,3 +143,55 @@ def test_invalid_bootstrap_pin_is_rejected_without_logging_it(tmp_path, monkeypa
         load_state(path)
 
     assert not path.exists()
+
+
+def test_recovery_logs_reason_and_archive_and_generates_fresh_pins(tmp_path, monkeypatch, caplog):
+    for name in ("NEXTUP_ADMIN_PIN", "NEXTUP_NUMBER_PIN", "NEXTUP_COUNTER_PINS"):
+        monkeypatch.delenv(name, raising=False)
+    values = iter((87654321, 76543210, 65432109, 54321098))
+    monkeypatch.setattr(models, "randbelow", lambda upper: next(values))
+    path = tmp_path / "state.json"
+    original = {
+        "tickets": "not a list",
+        "settings": {
+            "admin_pin": "420100",
+            "numbering_pin": "420101",
+            "counter_pins": ["420102"],
+        },
+    }
+    path.write_text(json.dumps(original), encoding="utf-8")
+
+    recovered = load_state(path)
+
+    (backup,) = tmp_path.glob("state.json.corrupt-*")
+    assert json.loads(backup.read_text(encoding="utf-8")) == original
+    assert str(backup) in caplog.text
+    assert "invalid state schema" in caplog.text
+    assert "420100" not in caplog.text
+    assert recovered.settings.admin_pin == "54321098"
+    assert recovered.settings.numbering_pin == "87654321"
+    assert recovered.settings.counter_pins == ["76543210", "65432109"]
+    for pin in ("54321098", "87654321", "76543210", "65432109"):
+        assert pin in caplog.text
+    caplog.clear()
+    assert load_state(path) == recovered
+    assert caplog.text == ""
+
+
+def test_recovery_uses_configured_pins_for_state_with_invalid_utf8(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("NEXTUP_ADMIN_PIN", "420201")
+    monkeypatch.setenv("NEXTUP_NUMBER_PIN", "420202")
+    monkeypatch.setenv("NEXTUP_COUNTER_PINS", "420203")
+    path = tmp_path / "state.json"
+    path.write_bytes(b"\xff")
+
+    recovered = load_state(path)
+
+    (backup,) = tmp_path.glob("state.json.corrupt-*")
+    assert backup.read_bytes() == b"\xff"
+    assert str(backup) in caplog.text
+    assert "invalid UTF-8" in caplog.text
+    assert "Generated" not in caplog.text
+    assert recovered.settings.admin_pin == "420201"
+    assert recovered.settings.numbering_pin == "420202"
+    assert recovered.settings.counter_pins == ["420203"]

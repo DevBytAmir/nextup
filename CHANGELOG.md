@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - There are no default PINs anymore. Set them with environment variables, or read the PINs generated at first start in the server log.
 - After five wrong PINs in a minute, logins to that page from the same address pause for 30 seconds.
+- A corrupt state file no longer brings back known PINs: the server logs where it set the file aside and generates new PINs.
 
 ## [1.1.0] - 2026-12-28
 

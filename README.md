@@ -32,7 +32,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 - **Start a new day.** Clear all tickets and start again at number 1 with the same PINs and settings.
 - **Announcements on the TV.** A beep, or a spoken "Number 12, please go to counter 2", when a number is called. Staff can repeat the current call with Call again.
 - **Wait information.** The number page and TV show how many people are waiting and an estimated wait when enough tickets have been served.
-- **No database.** The queue lives in `data/state.json`, written atomically after every change, and a corrupt file is set aside instead of stopping the app.
+- **No database.** The queue lives in `data/state.json`, written atomically after every change, and the server archives corrupt files and logs the reason.
 - **Docker support.** Run the app with Docker Compose and keep the queue in a named volume.
 
 ## The pages
@@ -102,6 +102,9 @@ list. It prints generated PINs once to the server log, so keep that log private.
 Docker, use the commented environment section in `compose.yaml` to pass in your own PINs.
 
 Existing state files keep their PINs even if you change the environment variables.
+If the server cannot read the file as valid state, it logs the reason and the archive
+path, then starts an empty queue. It uses any configured PINs and logs new random
+PINs for the roles without configured values.
 
 Five wrong PIN attempts within one minute pause login for 30 seconds for that client
 address and page. Other addresses and pages can still log in.

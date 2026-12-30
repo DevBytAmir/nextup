@@ -1,125 +1,101 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.testclient import TestClient
+import asyncio
+import json
 
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from backend.app import ws_manager
+from backend.app.models import public_view
 from backend.app.ws_manager import ConnectionManager
 
 
-def _build_test_app() -> tuple[FastAPI, ConnectionManager]:
-    app = FastAPI()
-    manager = ConnectionManager()
+def test_broadcast_reaches_all_connected_clients_in_order(client):
+    login = client.post("/api/login", json={"page": "number", "pin": "1111"})
+    headers = {"Authorization": f"Bearer {login.json()['token']}"}
 
-    @app.websocket("/ws")
-    async def ws_endpoint(websocket: WebSocket) -> None:
-        await manager.connect(websocket)
-        try:
-            while True:
-                await websocket.receive_text()
-        except WebSocketDisconnect:
-            manager.disconnect(websocket)
+    with client.websocket_connect("/ws") as first, client.websocket_connect("/ws") as second:
+        initial = first.receive_json()
+        assert second.receive_json() == initial
+        for _ in range(3):
+            assert client.post("/api/number/issue", headers=headers).status_code == 200
 
-    @app.post("/trigger")
-    async def trigger(message: dict) -> dict:
-        await manager.broadcast(message)
-        return {"ok": True}
-
-    return app, manager
-
-
-def test_broadcast_reaches_all_connected_clients():
-    app, _manager = _build_test_app()
-    client = TestClient(app)
-
-    with client.websocket_connect("/ws") as ws_a, client.websocket_connect("/ws") as ws_b:
-        client.post("/trigger", json={"hello": "world"})
-
-        assert ws_a.receive_json() == {"hello": "world"}
-        assert ws_b.receive_json() == {"hello": "world"}
+        revisions = [initial["revision"] + offset for offset in (1, 2, 3)]
+        assert [first.receive_json()["revision"] for _ in revisions] == revisions
+        assert [second.receive_json()["revision"] for _ in revisions] == revisions
 
 
 def test_broadcast_with_no_connections_does_not_raise():
-    _app, manager = _build_test_app()
-
-    import asyncio
-
-    asyncio.run(manager.broadcast({"hello": "world"}))
+    ConnectionManager().broadcast({"hello": "world"})
 
 
-def test_broadcast_prunes_a_connection_that_fails_to_send():
-    import asyncio
+class FakeSocket:
+    def __init__(self, mode="normal"):
+        self.mode = mode
+        self.received = asyncio.Queue()
+        self.sending = asyncio.Event()
+        self.disconnect = asyncio.Event()
+        self.close_code = None
 
-    class _FailingSocket:
-        async def send_text(self, _text: str) -> None:
-            raise RuntimeError("boom")
+    async def accept(self):
+        pass
 
-    from backend.app.ws_manager import ConnectionManager
+    async def receive(self):
+        await self.disconnect.wait()
+        return {"type": "websocket.disconnect"}
 
-    manager = ConnectionManager()
-    manager._connections.add(_FailingSocket())
-
-    asyncio.run(manager.broadcast({"hello": "world"}))
-
-    assert len(manager._connections) == 0
-
-
-def test_broadcast_reaches_every_client_even_if_one_disconnects_mid_send():
-    import asyncio
-
-    from backend.app.ws_manager import ConnectionManager
-
-    manager = ConnectionManager()
-    received: list[dict] = []
-
-    class _SlowThenDisconnectingSocket:
-        async def send_text(self, text: str) -> None:
-            # simulate this connection dropping out from under a concurrent
-            # broadcast before its own send would have completed
-            manager.disconnect(self)
-            raise RuntimeError("dropped")
-
-    class _NormalSocket:
-        async def send_text(self, text: str) -> None:
-            received.append(text)
-
-    dropping = _SlowThenDisconnectingSocket()
-    normal = _NormalSocket()
-    manager._connections.add(dropping)
-    manager._connections.add(normal)
-
-    asyncio.run(manager.broadcast({"hello": "world"}))
-
-    assert len(received) == 1
-    assert dropping not in manager._connections
-
-
-def test_broadcast_closes_and_drops_a_stalled_connection(monkeypatch):
-    import asyncio
-
-    monkeypatch.setattr("backend.app.ws_manager.SOCKET_TIMEOUT", 0.01)
-    manager = ConnectionManager()
-    received = []
-
-    class _StalledSocket:
-        closed = False
-
-        async def send_text(self, _text: str) -> None:
+    async def send_text(self, text):
+        self.sending.set()
+        if self.mode == "stall":
             await asyncio.Event().wait()
+        if self.mode == "fail":
+            raise OSError("send failed")
+        self.received.put_nowait(json.loads(text))
 
-        async def close(self) -> None:
-            self.closed = True
+    async def close(self, code):
+        self.close_code = code
 
-    class _NormalSocket:
-        async def send_text(self, text: str) -> None:
-            received.append(text)
 
-    stalled = _StalledSocket()
-    normal = _NormalSocket()
-    manager._connections.update((stalled, normal))
+@pytest.mark.parametrize("mode", ["stall", "fail"])
+async def test_sender_closes_and_removes_a_failed_socket(monkeypatch, mode):
+    monkeypatch.setattr(ws_manager, "SOCKET_TIMEOUT", 0.01)
+    manager = ConnectionManager()
+    socket = FakeSocket(mode)
 
-    async def broadcast() -> None:
-        await asyncio.wait_for(manager.broadcast({"hello": "world"}), timeout=1)
+    await asyncio.wait_for(manager.serve(socket, lambda: {"revision": 1}), timeout=1)
 
-    asyncio.run(broadcast())
+    assert socket.close_code == 1013
+    assert not manager._connections
 
-    assert stalled.closed
-    assert manager._connections == {normal}
-    assert received == ['{"hello": "world"}']
+
+async def test_stalled_socket_does_not_delay_saves_or_healthy_clients(app, monkeypatch):
+    monkeypatch.setattr(ws_manager, "QUEUE_LIMIT", 2)
+    monkeypatch.setattr(ws_manager, "SOCKET_TIMEOUT", 30)
+    manager = app.state.manager
+
+    def snapshot():
+        return public_view(app.state.queue_state)
+
+    stalled = FakeSocket("stall")
+    healthy = FakeSocket()
+    stalled_task = asyncio.create_task(manager.serve(stalled, snapshot))
+    healthy_task = asyncio.create_task(manager.serve(healthy, snapshot))
+    try:
+        await asyncio.wait_for(stalled.sending.wait(), timeout=2)
+        first = await asyncio.wait_for(healthy.received.get(), timeout=2)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+            login = await api.post("/api/login", json={"page": "number", "pin": "1111"})
+            headers = {"Authorization": f"Bearer {login.json()['token']}"}
+            for number in range(1, 5):
+                issued = await asyncio.wait_for(api.post("/api/number/issue", headers=headers), 2)
+                update = await asyncio.wait_for(healthy.received.get(), timeout=2)
+                assert issued.json()["number"] == number
+                assert update["revision"] == first["revision"] + number
+                assert update["next_number"] == number + 1
+
+        await asyncio.wait_for(stalled_task, timeout=2)
+        assert stalled.close_code == 1013
+        assert healthy in manager._connections
+    finally:
+        stalled.disconnect.set()
+        healthy.disconnect.set()
+        await asyncio.gather(stalled_task, healthy_task)

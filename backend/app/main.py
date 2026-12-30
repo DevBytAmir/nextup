@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -51,15 +51,7 @@ def create_app(data_path: Path) -> FastAPI:
     @app.websocket("/ws")
     async def ws_endpoint(websocket: WebSocket) -> None:
         manager: ConnectionManager = websocket.app.state.manager
-        await manager.connect(websocket)
-        try:
-            await websocket.send_json(public_view(websocket.app.state.queue_state))
-            while True:
-                await websocket.receive_text()
-        except WebSocketDisconnect:
-            pass
-        finally:
-            manager.disconnect(websocket)
+        await manager.serve(websocket, lambda: public_view(websocket.app.state.queue_state))
 
     app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
 

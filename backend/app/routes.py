@@ -107,7 +107,7 @@ async def _persist_and_broadcast(
     app_state.queue_state = state
     for counter in invalidate_counters:
         app_state.sessions.invalidate_counter(counter)
-    await app_state.manager.broadcast(public_view(state))
+    app_state.manager.broadcast(public_view(state))
     if cancellation is not None:
         raise cancellation
 

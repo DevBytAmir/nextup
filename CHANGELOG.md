@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A save that replaced the state file stays in effect even if the final folder sync fails.
+- A slow display no longer delays saves or updates to the other screens. It reconnects instead.
 
 ### Security
 

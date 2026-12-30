@@ -26,7 +26,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 ## Features
 
 - **One line, many counters.** Numbers are issued in order, and two counters pressing Call Next at the same moment never get the same ticket.
-- **Live on every screen.** Each change goes out over a WebSocket, so the TV, the counters and the admin page all update at once.
+- **Live on every screen.** Changes go out over a WebSocket. A display that falls behind reconnects and gets the latest state without delaying the queue.
 - **Staff pages behind PINs.** Each counter has its own PIN, and changing a PIN or removing a counter logs its sessions out. The TV is public and never receives a PIN.
 - **Full control from the admin page.** Skip, requeue, reorder or delete tickets, issue numbers in bulk, and change the number of counters while the queue is running.
 - **Start a new day.** Clear all tickets and start again at number 1 with the same PINs and settings.

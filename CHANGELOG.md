@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A corrupt state file no longer brings back known PINs: the server logs where it set the file aside and generates new PINs.
 - On Linux and macOS, only the owner can open the data folder and its state files.
 - Admin and number page actions check the session again after waiting their turn, so a session that ended meanwhile cannot change the queue.
+- Staff sessions end after 30 minutes idle or 12 hours, set with NEXTUP_SESSION_IDLE_SECONDS and NEXTUP_SESSION_MAX_AGE_SECONDS.
 
 ## [1.1.0] - 2026-12-28
 

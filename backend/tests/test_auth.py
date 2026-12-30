@@ -178,3 +178,22 @@ def test_bearer_token_strips_the_prefix():
 def test_bearer_token_returns_empty_string_when_missing():
     sessions = SessionStore()
     assert bearer_token(_FakeRequest(sessions, None)) == ""
+
+
+def test_configured_session_expires_at_max_age_despite_activity(monkeypatch):
+    from backend.app import auth
+
+    monkeypatch.setenv("NEXTUP_SESSION_IDLE_SECONDS", "5")
+    monkeypatch.setenv("NEXTUP_SESSION_MAX_AGE_SECONDS", "10")
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    sessions = SessionStore()
+    token = sessions.create("admin")
+    idle_token = sessions.create("number")
+    for _ in range(3):
+        now += 3
+        assert sessions.is_valid(token, "admin")
+    assert idle_token not in sessions._tokens
+    now += 1
+    assert not sessions.is_valid(token, "admin")
+    assert token not in sessions._tokens

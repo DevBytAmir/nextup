@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
 from math import ceil
 from time import monotonic
 
@@ -66,31 +68,77 @@ class PinAttempts:
         self._failures.pop(key, None)
 
 
+def _session_seconds(name: str, default: int) -> int:
+    value = os.getenv(name, str(default))
+    if not value.isascii() or not value.isdigit() or int(value) < 1:
+        raise ValueError(f"{name} must be a positive number of seconds")
+    return int(value)
+
+
+@dataclass
+class Session:
+    page: str
+    counter: int | None
+    created: float
+    last_used: float
+
+
 class SessionStore:
     def __init__(self) -> None:
-        self._tokens: dict[str, tuple[str, int | None]] = {}
+        self._idle = _session_seconds("NEXTUP_SESSION_IDLE_SECONDS", 30 * 60)
+        self._max_age = _session_seconds("NEXTUP_SESSION_MAX_AGE_SECONDS", 12 * 60 * 60)
+        self._tokens: dict[str, Session] = {}
+        self._next_cleanup = 0.0
+
+    def _expired(self, entry: Session, now: float) -> bool:
+        return now - entry.last_used >= self._idle or now - entry.created >= self._max_age
+
+    def _prune(self, now: float) -> None:
+        if now >= self._next_cleanup:
+            self._tokens = {
+                token: entry
+                for token, entry in self._tokens.items()
+                if not self._expired(entry, now)
+            }
+            self._next_cleanup = now + min(60, self._idle, self._max_age)
+
+    def _get(self, token: str, now: float) -> Session | None:
+        self._prune(now)
+        entry = self._tokens.get(token)
+        if entry and self._expired(entry, now):
+            del self._tokens[token]
+            return None
+        return entry
 
     def create(self, page: str, counter: int | None = None) -> str:
+        now = monotonic()
+        self._prune(now)
         token = secrets.token_urlsafe(24)
-        self._tokens[token] = (page, counter)
+        self._tokens[token] = Session(page, counter, now, now)
         return token
 
     def page_for(self, token: str) -> str | None:
-        entry = self._tokens.get(token)
-        return entry[0] if entry else None
+        entry = self._get(token, monotonic())
+        return entry.page if entry else None
 
-    def is_valid(self, token: str, page: str) -> bool:
-        entry = self._tokens.get(token)
-        return entry is not None and entry[0] == page
+    def is_valid(self, token: str, page: str, *, touch: bool = True) -> bool:
+        now = monotonic()
+        entry = self._get(token, now)
+        if entry is None or entry.page != page:
+            return False
+        if touch:
+            entry.last_used = now
+        return True
 
     def counter_for(self, token: str) -> int | None:
-        entry = self._tokens.get(token)
-        return entry[1] if entry else None
+        entry = self._get(token, monotonic())
+        return entry.counter if entry else None
 
     def invalidate_counter(self, counter: int) -> None:
         """Drop every counter session bound to this counter number."""
-        for token in [t for t, entry in self._tokens.items() if entry == ("counter", counter)]:
-            del self._tokens[token]
+        for token, entry in list(self._tokens.items()):
+            if entry.page == "counter" and entry.counter == counter:
+                del self._tokens[token]
 
     def revoke(self, token: str) -> None:
         self._tokens.pop(token, None)

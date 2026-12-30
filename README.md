@@ -120,6 +120,11 @@ and read or write its state files. Use that account to edit or back up the state
 Five wrong PIN attempts within one minute pause login for 30 seconds for that client
 address and page. Other addresses and pages can still log in.
 
+Staff sessions end after 30 minutes without using a protected action or after
+12 hours total. The page returns to the PIN pad when the session ends. Set
+`NEXTUP_SESSION_IDLE_SECONDS` and `NEXTUP_SESSION_MAX_AGE_SECONDS` to override
+these limits in seconds. Live queue updates do not keep a session active.
+
 To change saved PINs:
 
 - **Counter PINs** and the number of counters are changed on the admin page.

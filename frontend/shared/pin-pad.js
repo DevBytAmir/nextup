@@ -1,9 +1,10 @@
 function renderPinPad(container, page, onSuccess, options = {}) {
-  const { eyebrow = "Staff Access", counter, onBack } = options;
+  const { eyebrow = "Staff Access", counter, onBack, sessionEnded } = options;
   container.innerHTML = `
     <div class="pin-pad">
       <span class="eyebrow">${eyebrow}</span>
       <h1>Enter PIN</h1>
+      ${sessionEnded ? '<p role="status">Your session ended. Enter your PIN again.</p>' : ""}
       <input type="password" id="pin-input" inputmode="numeric" autocomplete="off" maxlength="8" />
       <button id="pin-submit" class="btn-primary">Enter</button>
       <p id="pin-error" class="error hidden" role="alert"></p>
@@ -39,12 +40,16 @@ function renderPinPad(container, page, onSuccess, options = {}) {
 
 function requireAuth(page, onReady) {
   const container = document.getElementById("app");
-  if (getToken(page)) {
+  function openPage() {
+    watchSession(page);
     onReady();
+  }
+  if (getToken(page)) {
+    openPage();
     return;
   }
   renderPinPad(container, page, () => {
     container.innerHTML = "";
-    onReady();
-  });
+    openPage();
+  }, { sessionEnded: Boolean(takeSessionNotice(page)) });
 }

@@ -83,6 +83,16 @@ async def login(payload: LoginRequest, request: Request) -> LoginResponse:
     return LoginResponse(token=token, counter=payload.counter)
 
 
+@router.get("/session/{page}")
+async def session_status(page: str, request: Request) -> dict:
+    token = bearer_token(request)
+    if not request.app.state.sessions.is_valid(token, page, touch=False):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid or missing session"
+        )
+    return {"active": True}
+
+
 @router.post("/logout")
 async def logout(request: Request) -> dict:
     token = bearer_token(request)

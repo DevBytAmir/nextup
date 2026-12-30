@@ -5,6 +5,12 @@ async function initCounterFlow() {
     afterLogin();
     return;
   }
+  const notice = takeSessionNotice("counter");
+  const endedCounter = Number(notice);
+  if (endedCounter > 0) {
+    renderCounterPinPad(endedCounter, true);
+    return;
+  }
   const state = await (await apiGet("/api/state")).json();
   renderCounterSelect(state.counter_count);
 }
@@ -27,11 +33,12 @@ function renderCounterSelect(counterCount) {
   });
 }
 
-function renderCounterPinPad(counterId) {
+function renderCounterPinPad(counterId, sessionEnded = false) {
   const app = document.getElementById("app");
   renderPinPad(app, "counter", afterLogin, {
     eyebrow: `Counter ${counterId}`,
     counter: counterId,
+    sessionEnded,
     onBack: initCounterFlow,
   });
 }
@@ -48,7 +55,10 @@ async function afterLogin() {
     return;
   }
   const state = await (await apiGet("/api/state")).json();
-  if (getToken("counter") === token) renderCounter(counterId, state, token);
+  if (getToken("counter") === token) {
+    watchSession("counter");
+    renderCounter(counterId, state, token);
+  }
 }
 
 function renderCounter(counterId, state, token) {

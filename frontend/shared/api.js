@@ -1,5 +1,22 @@
 const TOKEN_KEY_PREFIX = "queue_token_";
 const COUNTER_ID_KEY = "queue_counter_id";
+const SESSION_NOTICE_PREFIX = "queue_session_ended_";
+
+function takeSessionNotice(page) {
+  const key = SESSION_NOTICE_PREFIX + page;
+  const notice = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  return notice;
+}
+
+function watchSession(page) {
+  async function check() {
+    if (getToken(page)) await apiGetAuthed(`/api/session/${page}`, page).catch(() => null);
+  }
+
+  check();
+  setInterval(check, 15000);
+}
 
 function tokenStorage(page) {
   return page === "counter" ? sessionStorage : localStorage;
@@ -54,7 +71,9 @@ async function authedFetch(path, page, options = {}) {
     ...options,
     headers: { ...options.headers, Authorization: `Bearer ${token}` },
   });
-  if (res.status === 401 && (page !== "counter" || getToken(page) === token)) {
+  if (res.status === 401 && token && getToken(page) === token) {
+    const notice = page === "counter" ? sessionStorage.getItem(COUNTER_ID_KEY) : "ended";
+    sessionStorage.setItem(SESSION_NOTICE_PREFIX + page, notice || "ended");
     clearToken(page);
     location.reload();
   }

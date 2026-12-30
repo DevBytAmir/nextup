@@ -136,3 +136,27 @@ def test_login_success_and_failure_window_reset_the_pin_failure_count(client, mo
     now += 60
     assert client.post("/api/login", json=wrong).status_code == 401
     assert client.post("/api/login", json=correct).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("page", "payload", "path", "body"),
+    [
+        ("admin", {"pin": "9999"}, "/api/admin/sound-mode", {"sound_mode": "beep"}),
+        ("number", {"pin": "1111"}, "/api/number/issue", {}),
+        ("counter", {"pin": "2222", "counter": 1}, "/api/counter/call-next", {}),
+    ],
+)
+def test_staff_status_checks_do_not_extend_idle_sessions(
+    client, app, monkeypatch, page, payload, path, body
+):
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    result = client.post("/api/login", json={"page": page, **payload})
+    token = result.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    now += 1799
+    assert client.get(f"/api/session/{page}", headers=headers).status_code == 200
+    now += 1
+    assert client.get(f"/api/session/{page}", headers=headers).status_code == 401
+    assert client.post(path, headers=headers, json=body).status_code == 401
+    assert token not in app.state.sessions._tokens

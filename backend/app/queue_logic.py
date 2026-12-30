@@ -8,6 +8,7 @@ from .models import AppState, Ticket, TicketStatus
 def start_new_day(state: AppState) -> None:
     state.tickets.clear()
     state.call_sequences.clear()
+    state.issue_requests.clear()
     state.next_number = 1
     state.next_order = 1
     state.day += 1

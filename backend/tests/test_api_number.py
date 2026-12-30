@@ -207,3 +207,71 @@ def test_save_error_keeps_disk_and_memory_on_the_same_revision(
     assert saved.revision == view["revision"] == before["revision"] + int(after_replace)
     assert ("could not sync its directory" in caplog.text) is after_replace
     assert client.post("/api/number/issue", headers=headers).json()["number"] == expected_number
+
+
+def test_retry_replays_original_ticket_without_saving_again(client, data_path):
+    headers = {"Authorization": f"Bearer {_login(client, 'number', '1111')}"}
+    initial = client.get("/api/state").json()
+    attempt = {
+        "request_id": "19f4cbc358044cc3a51d768f88c3c0ec",
+        "day": initial["day"],
+        "stream_id": initial["stream_id"],
+    }
+
+    first = client.post("/api/number/issue", headers=headers, json=attempt)
+    after = client.get("/api/state").json()
+    persisted = data_path.read_bytes()
+    retry = client.post("/api/number/issue", headers=headers, json=attempt)
+
+    assert first.status_code == retry.status_code == 200
+    assert first.json() == retry.json()
+    assert len(after["tickets"]) == 1
+    assert client.get("/api/state").json() == after
+    assert data_path.read_bytes() == persisted
+    assert len(load_state(data_path).issue_requests) == 1
+
+
+def test_issue_retry_survives_restart_but_cannot_issue_into_a_new_day(client, data_path):
+    from backend.app.main import create_app
+
+    headers = {"Authorization": f"Bearer {_login(client, 'number', '1111')}"}
+    initial = client.get("/api/state").json()
+    attempt = {
+        "request_id": "19f4cbc358044cc3a51d768f88c3c0ec",
+        "day": initial["day"],
+        "stream_id": initial["stream_id"],
+    }
+    assert client.post("/api/number/issue", headers=headers, json=attempt).status_code == 200
+
+    with TestClient(create_app(data_path)) as restarted:
+        headers = {"Authorization": f"Bearer {_login(restarted, 'number', '1111')}"}
+        admin = {"Authorization": f"Bearer {_login(restarted, 'admin', '9999')}"}
+        before = restarted.get("/api/state").json()
+        replay = restarted.post("/api/number/issue", headers=headers, json=attempt)
+        assert replay.status_code == 200
+        assert replay.json()["number"] == 1
+        assert replay.json()["stream_id"] != attempt["stream_id"]
+        unknown = {**attempt, "request_id": "92bd3cf883b4403aa1621d2ab6fac06b"}
+        assert restarted.post("/api/number/issue", headers=headers, json=unknown).status_code == 409
+        assert restarted.get("/api/state").json() == before
+
+        restarted.post("/api/admin/new-day", headers=admin).raise_for_status()
+        assert restarted.post("/api/number/issue", headers=headers, json=attempt).status_code == 409
+        assert restarted.get("/api/state").json()["tickets"] == []
+
+
+async def test_concurrent_issue_retries_create_a_single_ticket(client, app):
+    headers = {"Authorization": f"Bearer {_login(client, 'number', '1111')}"}
+    initial = client.get("/api/state").json()
+    attempt = {
+        "request_id": "19f4cbc358044cc3a51d768f88c3c0ec",
+        "day": initial["day"],
+        "stream_id": initial["stream_id"],
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+        results = await asyncio.gather(
+            *(api.post("/api/number/issue", headers=headers, json=attempt) for _ in range(3))
+        )
+        assert [result.status_code for result in results] == [200, 200, 200]
+        assert [result.json()["number"] for result in results] == [1, 1, 1]
+        assert (await api.get("/api/state")).json()["revision"] == initial["revision"] + 1

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from http import HTTPStatus
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -128,14 +129,42 @@ async def get_state(request: Request) -> dict:
     return public_view(app_state.queue_state, app_state.stream_id)
 
 
+class IssueRequest(BaseModel):
+    request_id: UUID
+    day: int
+    stream_id: str
+
+
+class LegacyIssueRequest(BaseModel):
+    request_id: None = None
+
+
 @router.post("/number/issue", dependencies=[Depends(_require_number_session)])
-async def issue(request: Request) -> dict:
-    async with request.app.state.lock:
+async def issue(request: Request, payload: IssueRequest | LegacyIssueRequest | None = None) -> dict:
+    app_state = request.app.state
+    async with app_state.lock:
         await _require_number_session(request)
-        state = request.app.state.queue_state.model_copy(deep=True)
+        current = app_state.queue_state
+        stream_id = app_state.stream_id
+        request_id = None
+        if isinstance(payload, IssueRequest):
+            _check_ticket_day(current, payload.day)
+            request_id = str(payload.request_id)
+            previous = current.issue_requests.get(request_id)
+            if previous is not None:
+                return {**ticket_view(previous), "day": current.day, "stream_id": stream_id}
+            if payload.stream_id != stream_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="The queue restarted. Check the queue before taking another number.",
+                )
+
+        state = current.model_copy(deep=True)
         ticket = issue_number(state)
+        if request_id is not None:
+            state.issue_requests[request_id] = ticket.model_copy()
         await _persist_and_broadcast(request, state)
-    return {**ticket_view(ticket), "day": state.day, "stream_id": request.app.state.stream_id}
+    return {**ticket_view(ticket), "day": state.day, "stream_id": stream_id}
 
 
 class TicketNumberRequest(BaseModel):

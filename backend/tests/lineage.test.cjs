@@ -90,9 +90,16 @@ test("the number page clears old tickets and ignores a delayed issue response af
   const elements = new Map();
   let onMessage;
   let finishIssue;
+  const pending = new Map();
   let current = { ...state("lineage-a", "start-a", 30, 9, 10), day: 2, next_number: 10 };
   const context = vm.createContext({
     requireAuth() {},
+    sessionStorage: {
+      getItem: (key) => pending.get(key) ?? null,
+      setItem: (key, value) => pending.set(key, value),
+      removeItem: (key) => pending.delete(key),
+    },
+    crypto: require("node:crypto").webcrypto,
     location: { protocol: "http:", host: "test" },
     setInterval() {},
     apiGet: async () => ({ ok: true, json: async () => current }),

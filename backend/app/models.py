@@ -55,6 +55,7 @@ class AppState(BaseModel):
     next_order: int = 1
     next_sequence: int = 1
     call_sequences: dict[int, int] = Field(default_factory=dict)
+    issue_requests: dict[str, Ticket] = Field(default_factory=dict)
     settings: Settings = Field(default_factory=Settings)
 
 

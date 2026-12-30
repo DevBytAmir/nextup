@@ -14,51 +14,58 @@ async function initAdminPage() {
       <h1>Admin</h1>
       <button id="logout-btn" class="link-btn">Log out</button>
       <p id="logout-message" class="error" role="alert"></p>
-      <section id="ticket-table"></section>
-      <p id="ticket-action-message" role="status"></p>
-      <section class="settings-panel">
-        <h2>New Day</h2>
-        <button id="new-day-btn">Start a new day</button>
-        <p id="new-day-message" role="status"></p>
-      </section>
-      <section class="settings-panel">
-        <h2>Issue Numbers</h2>
-        <label for="bulk-issue-count">How many numbers to issue at once</label>
-        <input id="bulk-issue-count" type="number" min="1" max="200" value="1" />
-        <button id="issue-bulk" class="btn-primary">Issue Numbers</button>
-        <p id="issue-bulk-message" role="status"></p>
-      </section>
-      <section class="settings-panel">
-        <h2>Counters</h2>
-        <label for="counter-count-input">Number of counters</label>
-        <input id="counter-count-input" type="number" min="1" max="${MAX_COUNTER_COUNT}" value="2" />
-        <div id="counter-pin-inputs"></div>
-        <button id="save-counters" class="btn-primary">Save Counters</button>
-        <p id="settings-message" role="status"></p>
-      </section>
-      <section class="settings-panel">
-        <h2>Sound</h2>
-        <label id="sound-options-label">What plays on the TV screen when a number is called</label>
-        <div class="radio-group" role="group" aria-labelledby="sound-options-label">
-          <label><input type="radio" name="sound-mode" value="off" /> Off</label>
-          <label><input type="radio" name="sound-mode" value="beep" /> Beep</label>
-          <label><input type="radio" name="sound-mode" value="announce" /> Voice announce</label>
-        </div>
-        <button id="save-sound" class="btn-primary">Save Sound</button>
-        <p id="sound-message" role="status"></p>
-      </section>
+      <p id="admin-load-message" role="status">Loading the queue...</p>
+      <fieldset id="admin-controls" aria-label="Queue controls" disabled>
+        <section id="ticket-table"></section>
+        <p id="ticket-action-message" role="status"></p>
+        <section class="settings-panel">
+          <h2>New Day</h2>
+          <button id="new-day-btn">Start a new day</button>
+          <p id="new-day-message" role="status"></p>
+        </section>
+        <section class="settings-panel">
+          <h2>Issue Numbers</h2>
+          <label for="bulk-issue-count">How many numbers to issue at once</label>
+          <input id="bulk-issue-count" type="number" min="1" max="200" value="1" />
+          <button id="issue-bulk" class="btn-primary">Issue Numbers</button>
+          <p id="issue-bulk-message" role="status"></p>
+        </section>
+        <section class="settings-panel">
+          <h2>Counters</h2>
+          <label for="counter-count-input">Number of counters</label>
+          <input id="counter-count-input" type="number" min="1" max="${MAX_COUNTER_COUNT}" value="2" />
+          <div id="counter-pin-inputs"></div>
+          <button id="save-counters" class="btn-primary">Save Counters</button>
+          <p id="settings-message" role="status"></p>
+        </section>
+        <section class="settings-panel">
+          <h2>Sound</h2>
+          <label id="sound-options-label">What plays on the TV screen when a number is called</label>
+          <div class="radio-group" role="group" aria-labelledby="sound-options-label">
+            <label><input type="radio" name="sound-mode" value="off" /> Off</label>
+            <label><input type="radio" name="sound-mode" value="beep" /> Beep</label>
+            <label><input type="radio" name="sound-mode" value="announce" /> Voice announce</label>
+          </div>
+          <button id="save-sound" class="btn-primary">Save Sound</button>
+          <p id="sound-message" role="status"></p>
+        </section>
+      </fieldset>
     </div>
   `;
 
-  document.getElementById("logout-btn").addEventListener("click", async () => {
+  document.getElementById("logout-btn").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const status = document.getElementById("logout-message");
+    button.disabled = true;
+    status.textContent = "Logging out...";
     if (await logout("admin")) {
       location.reload();
     } else {
-      document.getElementById("logout-message").textContent = "Could not log out. Try again.";
+      button.disabled = false;
+      status.textContent = "Could not log out. Try again.";
     }
   });
 
-  const state = await (await apiGet("/api/state")).json();
   const countInput = document.getElementById("counter-count-input");
 
   countInput.addEventListener("input", () => {
@@ -74,18 +81,53 @@ async function initAdminPage() {
 
   document.getElementById("new-day-btn").addEventListener("click", newDay);
 
-  queueConnection = connectWs(renderTickets, { pollInterval: 15000, initialState: state });
+  const controls = document.getElementById("admin-controls");
+  const status = document.getElementById("admin-load-message");
+  let ready = false;
+  queueConnection = connectWs((state, newBaseline) => {
+    renderTickets(state, newBaseline);
+    if (!ready) {
+      ready = true;
+      controls.disabled = false;
+      status.textContent = "";
+    }
+  }, { pollInterval: 15000 });
+
+  async function loadQueue() {
+    if (ready) return;
+    await queueConnection.refresh();
+    if (!ready) {
+      status.textContent = "Could not load the queue. Retrying...";
+      setTimeout(loadQueue, 2000);
+    }
+  }
+
+  loadQueue();
 }
 
-async function newDay(event) {
+async function runAdminAction(message, pending, run) {
+  const controls = document.getElementById("admin-controls");
+  if (controls.disabled) return;
+  controls.disabled = true;
+  message.textContent = pending;
+  try {
+    message.textContent = await run();
+  } catch {
+    message.textContent = "Could not confirm the change. Refresh the queue and check before retrying.";
+    await queueConnection.refresh();
+  } finally {
+    controls.disabled = false;
+  }
+}
+
+async function newDay() {
   if (!window.confirm("Clear all tickets and start numbering again from 1?")) return;
-  const button = event.currentTarget;
   const message = document.getElementById("new-day-message");
-  button.disabled = true;
-  message.textContent = "";
-  const res = await apiPost("/api/admin/new-day", "admin").catch(() => null);
-  message.textContent = res?.ok ? "Started a new day" : "Could not start a new day";
-  button.disabled = false;
+  await runAdminAction(message, "Starting a new day...", async () => {
+    const res = await apiPost("/api/admin/new-day", "admin");
+    if (res.ok) return "Started a new day";
+    return await actionError(res, "Could not start a new day.");
+  });
 }
 
 const MAX_BULK_ISSUE = 200;
@@ -98,19 +140,21 @@ async function issueBulk() {
     message.textContent = `Enter a number between 1 and ${MAX_BULK_ISSUE}`;
     return;
   }
-  const res = await apiPost("/api/admin/issue-bulk", "admin", { count });
-  if (!res.ok) {
-    message.textContent = "Failed to issue numbers";
-    return;
-  }
-  const { tickets } = await res.json();
-  message.textContent = `Issued #${tickets[0].number} to #${tickets[tickets.length - 1].number}`;
+  await runAdminAction(message, "Issuing numbers...", async () => {
+    const res = await apiPost("/api/admin/issue-bulk", "admin", { count });
+    if (!res.ok) return await actionError(res, "Could not issue numbers.");
+    const { tickets } = await res.json();
+    return `Issued #${tickets[0].number} to #${tickets[tickets.length - 1].number}`;
+  });
 }
 
-async function saveResultMessage(res) {
-  if (res.ok) return "Saved";
+async function actionError(res, fallback) {
+  if (res.status >= 500) {
+    await queueConnection.refresh();
+    return "Could not confirm the change. Check the queue before retrying.";
+  }
   const body = await res.json().catch(() => null);
-  return body?.detail || "Failed to save";
+  return typeof body?.detail === "string" ? body.detail : fallback;
 }
 
 async function saveSoundMode() {
@@ -120,8 +164,10 @@ async function saveSoundMode() {
     message.textContent = "Pick a sound option";
     return;
   }
-  const res = await apiPost("/api/admin/sound-mode", "admin", { sound_mode: selected.value });
-  message.textContent = await saveResultMessage(res);
+  await runAdminAction(message, "Saving sound settings...", async () => {
+    const res = await apiPost("/api/admin/sound-mode", "admin", { sound_mode: selected.value });
+    return res.ok ? "Saved" : await actionError(res, "Could not save sound settings.");
+  });
 }
 
 function escapeHtml(value) {
@@ -178,22 +224,21 @@ async function saveCounters() {
     message.textContent = "Counter PINs must be 1 to 8 ASCII digits";
     return;
   }
-  const res = await apiPost("/api/admin/counters", "admin", {
-    counter_pins: pins,
-    counter_count: counterFormCount,
-  });
-  message.textContent = await saveResultMessage(res);
-  const stale =
-    res.status === 409 && message.textContent === "The counters changed since the form was loaded";
-  if (res.ok || stale) {
-    const state = await queueConnection.refresh();
-    if (!state) {
-      message.textContent += ". Could not reload counters. Try again.";
-      return;
+  await runAdminAction(message, "Saving counters...", async () => {
+    const res = await apiPost("/api/admin/counters", "admin", {
+      counter_pins: pins,
+      counter_count: counterFormCount,
+    });
+    const result = res.ok ? "Saved" : await actionError(res, "Could not save counters.");
+    const stale = res.status === 409 && result === "The counters changed since the form was loaded";
+    if (res.ok || stale) {
+      const state = await queueConnection.refresh();
+      if (!state) return `${result}. Could not reload counters. Try again.`;
+      renderCounterForm(state);
+      if (stale) return "Another admin changed the counters. Review them and save again.";
     }
-    renderCounterForm(state);
-    if (stale) message.textContent = "Another admin changed the counters. Review them and save again.";
-  }
+    return result;
+  });
 }
 
 function renderTickets(state, newBaseline) {
@@ -261,15 +306,11 @@ const ACTION_PATHS = {
 
 async function handleAction(action, number, direction, day) {
   const body = action === "reorder" ? { number, day, direction } : { number, day };
-  const res = await apiPost(ACTION_PATHS[action], "admin", body);
   const message = document.getElementById("ticket-action-message");
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => null);
-    if (res.status === 409) {
-      await queueConnection.refresh();
-    }
-    message.textContent = errorBody?.detail || `Failed to ${action} ticket #${number}`;
-  } else {
-    message.textContent = "";
-  }
+  await runAdminAction(message, `Updating ticket #${number}...`, async () => {
+    const res = await apiPost(ACTION_PATHS[action], "admin", body);
+    if (res.ok) return "";
+    if (res.status === 409) await queueConnection.refresh();
+    return await actionError(res, `Failed to ${action} ticket #${number}`);
+  });
 }

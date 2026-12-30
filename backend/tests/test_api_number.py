@@ -25,6 +25,8 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "next_number": 1,
         "counter_count": 2,
         "revision": 1,
+        "lineage_id": res.json()["lineage_id"],
+        "stream_id": res.json()["stream_id"],
         "day": 0,
         "call_sequences": {},
         "waiting_count": 0,

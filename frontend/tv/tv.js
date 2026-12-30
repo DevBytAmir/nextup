@@ -1,9 +1,7 @@
 const POLL_INTERVAL_MS = 10000;
 
 let renderedCounterCount = 0;
-let renderedRevision = -1;
 let previousCallSequences = {};
-let hasRenderedOnce = false;
 let audioCtx = null;
 let audioUnlocked = false;
 
@@ -35,11 +33,18 @@ function initTvPage() {
   document.addEventListener("click", unlockAudio, { once: true });
   document.addEventListener("touchstart", unlockAudio, { once: true });
 
-  loadAndRender();
-  connectWs(render);
-  // A WebSocket can die without ever firing `close` on some networks/TV
-  // hardware. Poll independently so the screen recovers either way.
-  setInterval(loadAndRender, POLL_INTERVAL_MS);
+  const status = document.getElementById("tv-status");
+  const connection = connectWs((state, newBaseline) => {
+    status.classList.add("hidden");
+    render(state, newBaseline);
+  }, {
+    pollInterval: POLL_INTERVAL_MS,
+    onRefreshError() {
+      status.textContent = "Connection issue, retrying...";
+      status.classList.remove("hidden");
+    },
+  });
+  connection.refresh();
 }
 
 function unlockAudio() {
@@ -62,23 +67,6 @@ function unlockAudio() {
     // speech synthesis unavailable: announce will just stay silent
   }
   document.getElementById("tv-unlock-hint")?.classList.add("hidden");
-}
-
-function loadAndRender() {
-  const statusEl = document.getElementById("tv-status");
-  apiGet("/api/state")
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    })
-    .then((state) => {
-      statusEl.classList.add("hidden");
-      render(state);
-    })
-    .catch((err) => {
-      statusEl.textContent = `Connection issue, retrying... (${err.message})`;
-      statusEl.classList.remove("hidden");
-    });
 }
 
 function announce(soundMode, text) {
@@ -123,9 +111,7 @@ function playTone(frequency, startTime, duration) {
   osc.stop(startTime + duration + 0.02);
 }
 
-function render(state) {
-  if (state.revision < renderedRevision) return;
-  renderedRevision = state.revision;
+function render(state, newBaseline) {
   if (state.counter_count !== renderedCounterCount) {
     renderCounterTiles(state.counter_count);
   }
@@ -141,12 +127,11 @@ function render(state) {
     const value = called[counter] ?? "–";
     updateCounterTile(counter, value);
     const sequence = state.call_sequences[counter];
-    if (hasRenderedOnce && value !== "–" && sequence > (previousCallSequences[counter] ?? 0)) {
+    if (!newBaseline && value !== "–" && sequence > (previousCallSequences[counter] ?? 0)) {
       announce(state.sound_mode, `Number ${value}, please go to counter ${counter}`);
     }
   }
   previousCallSequences = state.call_sequences;
-  hasRenderedOnce = true;
 
   renderWaitInfo(state);
 

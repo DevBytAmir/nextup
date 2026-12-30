@@ -24,7 +24,7 @@ def test_ticket_defaults_to_waiting_with_no_counter():
 
 def test_public_view_excludes_settings_and_pins():
     state = AppState(tickets=[Ticket(number=1, order=1)], next_number=2)
-    view = public_view(state)
+    view = public_view(state, "test-stream")
     assert view == {
         "tickets": [
             {"number": 1, "status": "waiting", "counter": None, "order": 1, "touched_at": 0}
@@ -32,6 +32,8 @@ def test_public_view_excludes_settings_and_pins():
         "next_number": 2,
         "counter_count": 2,
         "revision": 0,
+        "lineage_id": state.lineage_id,
+        "stream_id": "test-stream",
         "day": 0,
         "call_sequences": {},
         "waiting_count": 1,
@@ -59,7 +61,7 @@ def test_wait_estimate_uses_median_of_latest_twenty_samples_and_counter_count():
     tickets.extend(Ticket(number=i, order=i) for i in range(42, 45))
     state = AppState(tickets=tickets)
 
-    view = public_view(state)
+    view = public_view(state, "test-stream")
     assert view["waiting_count"] == 3
     assert view["estimated_wait_seconds"] == 90
     assert "called_at" not in view["tickets"][0]
@@ -84,5 +86,5 @@ def test_legacy_tickets_load_without_timestamps_and_do_not_produce_an_estimate(t
     assert len(state.tickets) == 4
     assert state.tickets[0].called_at is None
     assert state.tickets[0].served_at is None
-    assert public_view(state)["waiting_count"] == 1
-    assert public_view(state)["estimated_wait_seconds"] is None
+    assert public_view(state, "test-stream")["waiting_count"] == 1
+    assert public_view(state, "test-stream")["estimated_wait_seconds"] is None

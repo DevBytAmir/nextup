@@ -23,9 +23,11 @@ function initNumberPage() {
   const issued = [];
   let latestState;
   let day = -1;
+  let issuedStream;
 
-  function syncDay(nextDay) {
-    if (nextDay <= day) return;
+  function syncDay(nextDay, streamId) {
+    if (streamId === issuedStream && nextDay <= day) return;
+    issuedStream = streamId;
     day = nextDay;
     issued.length = 0;
     lastIssued.textContent = "";
@@ -34,8 +36,8 @@ function initNumberPage() {
   }
 
   function syncFromState(state) {
-    if (state.day < day || state.revision < (latestState?.revision ?? 0)) return;
-    syncDay(state.day);
+    if (state.stream_id === issuedStream && state.day < day) return;
+    syncDay(state.day, state.stream_id);
     latestState = state;
     if (!issued.length) return;
     renderWaitInfo(state);
@@ -57,19 +59,21 @@ function initNumberPage() {
     const res = await apiPost("/api/number/issue", "number");
     if (!res.ok) return;
     const ticket = await res.json();
-    if (ticket.day < day) return;
-    syncDay(ticket.day);
+    if (latestState && ticket.stream_id !== latestState.stream_id) {
+      await ws.refresh();
+      if (ticket.stream_id !== latestState.stream_id) return;
+    }
+    if (ticket.stream_id === issuedStream && ticket.day < day) return;
+    syncDay(ticket.day, ticket.stream_id);
     issued.unshift(ticket.number);
     issued.length = Math.min(issued.length, 5);
     lastIssued.innerHTML = `Last issued <span class="led-number">#${ticket.number}</span>`;
     recentList.innerHTML = issued.map((n) => `<li>#${n}</li>`).join("");
-    if (latestState?.day === day && latestState.next_number > ticket.number) {
+    if (latestState?.stream_id === issuedStream && latestState.day === day
+      && latestState.next_number > ticket.number) {
       syncFromState(latestState);
     } else {
-      const state = await apiGet("/api/state")
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null);
-      if (state) syncFromState(state);
+      await ws.refresh();
     }
   });
 }

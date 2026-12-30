@@ -73,7 +73,7 @@ async def test_stalled_socket_does_not_delay_saves_or_healthy_clients(app, monke
     manager = app.state.manager
 
     def snapshot():
-        return public_view(app.state.queue_state)
+        return public_view(app.state.queue_state, app.state.stream_id)
 
     stalled = FakeSocket("stall")
     healthy = FakeSocket()

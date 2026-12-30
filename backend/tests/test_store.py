@@ -242,3 +242,28 @@ def test_existing_state_and_corrupt_archives_are_owner_only(tmp_path):
     (backup,) = path.parent.glob("state.json.corrupt-*")
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_legacy_state_without_lineage_gets_one_and_keeps_it(tmp_path):
+    path = tmp_path / "state.json"
+    state = AppState(next_number=5)
+    path.write_text(state.model_dump_json(exclude={"lineage_id"}), encoding="utf-8")
+
+    upgraded = load_state(path)
+
+    assert upgraded.next_number == 5
+    assert upgraded.settings == state.settings
+    assert upgraded.lineage_id
+    assert json.loads(path.read_text(encoding="utf-8"))["lineage_id"] == upgraded.lineage_id
+    assert load_state(path) == upgraded
+
+
+def test_corrupt_state_recovery_creates_a_new_lineage(tmp_path):
+    path = tmp_path / "state.json"
+    first = load_state(path)
+    path.write_text("{broken", encoding="utf-8")
+
+    recovered = load_state(path)
+
+    assert recovered.lineage_id != first.lineage_id
+    assert load_state(path).lineage_id == recovered.lineage_id

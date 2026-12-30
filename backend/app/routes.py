@@ -107,14 +107,15 @@ async def _persist_and_broadcast(
     app_state.queue_state = state
     for counter in invalidate_counters:
         app_state.sessions.invalidate_counter(counter)
-    app_state.manager.broadcast(public_view(state))
+    app_state.manager.broadcast(public_view(state, app_state.stream_id))
     if cancellation is not None:
         raise cancellation
 
 
 @router.get("/state")
 async def get_state(request: Request) -> dict:
-    return public_view(request.app.state.queue_state)
+    app_state = request.app.state
+    return public_view(app_state.queue_state, app_state.stream_id)
 
 
 @router.post("/number/issue", dependencies=[Depends(_require_number_session)])
@@ -124,7 +125,7 @@ async def issue(request: Request) -> dict:
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = issue_number(state)
         await _persist_and_broadcast(request, state)
-    return {**ticket_view(ticket), "day": state.day}
+    return {**ticket_view(ticket), "day": state.day, "stream_id": request.app.state.stream_id}
 
 
 class TicketNumberRequest(BaseModel):

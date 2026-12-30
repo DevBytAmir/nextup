@@ -84,7 +84,6 @@ function renderCounter(counterId, state, token) {
   const againBtn = document.getElementById("call-again-btn");
   const doneBtn = document.getElementById("done-btn");
   const message = document.getElementById("counter-message");
-  let renderedRevision = state.revision;
   let renderedDay = state.day;
 
   async function counterPost(path, body) {
@@ -170,10 +169,8 @@ function renderCounter(counterId, state, token) {
     }
   });
 
-  function syncFromState(latestState) {
-    if (latestState.revision < renderedRevision) return;
+  function syncFromState(latestState, newBaseline) {
     const dayChanged = latestState.day !== renderedDay;
-    renderedRevision = latestState.revision;
     renderedDay = latestState.day;
     const active = latestState.tickets.find(
       (t) => t.status === "called" && t.counter === counterId
@@ -182,7 +179,7 @@ function renderCounter(counterId, state, token) {
       ? null
       : currentNumber.textContent;
     if (active) {
-      if (dayChanged || shownNumber !== `#${active.number}`) {
+      if (newBaseline || dayChanged || shownNumber !== `#${active.number}`) {
         showActive(active);
       }
     } else {
@@ -190,8 +187,7 @@ function renderCounter(counterId, state, token) {
     }
   }
 
-  syncFromState(state);
-  const ws = connectWs(syncFromState, { pollInterval: 15000 });
+  const ws = connectWs(syncFromState, { pollInterval: 15000, initialState: state });
 }
 
 function replayFlicker(el) {

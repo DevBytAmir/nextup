@@ -3,12 +3,13 @@ const { readFileSync } = require("node:fs");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
+const wsScript = readFileSync("frontend/shared/ws.js", "utf8");
 const script = readFileSync("frontend/counter/counter.js", "utf8")
   .replace("initCounterFlow();", "");
 
 function snapshot(revision, number) {
   const tickets = number ? [{ number, counter: 1, status: "called" }] : [];
-  return { revision, day: 0, tickets };
+  return { revision, day: 0, tickets, lineage_id: "lineage", stream_id: "stream" };
 }
 
 function counter(initial) {
@@ -20,9 +21,18 @@ function counter(initial) {
     initial,
     getToken: () => "session",
     apiPost: () => new Promise((resolve) => { action = resolve; }),
-    connectWs(callback) {
-      render = callback;
-      return { refresh: () => { refreshes++; } };
+    location: { protocol: "http:", host: "test" },
+    setInterval() {},
+    apiGet: async () => {
+      refreshes++;
+      return { ok: false };
+    },
+    WebSocket: class {
+      addEventListener(type, callback) {
+        if (type === "message") {
+          render = (state) => callback({ data: JSON.stringify(state) });
+        }
+      }
     },
     document: {
       getElementById(id) {
@@ -42,7 +52,7 @@ function counter(initial) {
       },
     },
   });
-  vm.runInContext(script + '\nrenderCounter(1, initial, "session");', context);
+  vm.runInContext(wsScript + "\n" + script + '\nrenderCounter(1, initial, "session");', context);
   return {
     render,
     element: (id) => elements.get(id),

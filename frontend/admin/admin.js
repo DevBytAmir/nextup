@@ -4,7 +4,7 @@ requireAuth("admin", initAdminPage);
 
 let currentCounterCount = 0;
 let counterFormCount;
-let latestState;
+let queueConnection;
 
 async function initAdminPage() {
   const app = document.getElementById("app");
@@ -59,8 +59,6 @@ async function initAdminPage() {
   });
 
   const state = await (await apiGet("/api/state")).json();
-  renderTickets(state);
-  renderCounterForm(state);
   const countInput = document.getElementById("counter-count-input");
 
   countInput.addEventListener("input", () => {
@@ -72,14 +70,11 @@ async function initAdminPage() {
 
   document.getElementById("save-counters").addEventListener("click", saveCounters);
 
-  document.querySelectorAll('input[name="sound-mode"]').forEach((input) => {
-    input.checked = input.value === state.sound_mode;
-  });
   document.getElementById("save-sound").addEventListener("click", saveSoundMode);
 
   document.getElementById("new-day-btn").addEventListener("click", newDay);
 
-  connectWs(renderTickets, { pollInterval: 15000 });
+  queueConnection = connectWs(renderTickets, { pollInterval: 15000, initialState: state });
 }
 
 async function newDay(event) {
@@ -187,22 +182,23 @@ async function saveCounters() {
   const stale =
     res.status === 409 && message.textContent === "The counters changed since the form was loaded";
   if (res.ok || stale) {
-    const state = await apiGet("/api/state")
-      .then((response) => (response.ok ? response.json() : null))
-      .catch(() => null);
+    const state = await queueConnection.refresh();
     if (!state) {
       message.textContent += ". Could not reload counters. Try again.";
       return;
     }
-    renderTickets(state);
-    renderCounterForm(latestState);
+    renderCounterForm(state);
     if (stale) message.textContent = "Another admin changed the counters. Review them and save again.";
   }
 }
 
-function renderTickets(state) {
-  if (latestState && state.revision < latestState.revision) return;
-  latestState = state;
+function renderTickets(state, newBaseline) {
+  if (newBaseline) {
+    renderCounterForm(state);
+    document.querySelectorAll('input[name="sound-mode"]').forEach((input) => {
+      input.checked = input.value === state.sound_mode;
+    });
+  }
   const container = document.getElementById("ticket-table");
   const groups = { waiting: [], called: [], served: [], skipped: [] };
   for (const ticket of state.tickets) {
@@ -264,10 +260,7 @@ async function handleAction(action, number, direction, day) {
   if (!res.ok) {
     const errorBody = await res.json().catch(() => null);
     if (res.status === 409) {
-      const state = await apiGet("/api/state")
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null);
-      if (state) renderTickets(state);
+      await queueConnection.refresh();
     }
     message.textContent = errorBody?.detail || `Failed to ${action} ticket #${number}`;
   } else {

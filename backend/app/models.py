@@ -4,6 +4,7 @@ from enum import StrEnum
 from math import ceil
 from secrets import randbelow
 from statistics import median
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -46,6 +47,7 @@ class Settings(BaseModel):
 
 
 class AppState(BaseModel):
+    lineage_id: str = Field(default_factory=lambda: uuid4().hex)
     revision: int = 0
     day: int = 0
     tickets: list[Ticket] = Field(default_factory=list)
@@ -78,12 +80,14 @@ def ticket_view(ticket: Ticket) -> dict:
     return ticket.model_dump(mode="json", exclude={"called_at", "served_at"})
 
 
-def public_view(state: AppState) -> dict:
+def public_view(state: AppState, stream_id: str) -> dict:
     """State as sent to clients, never PINs."""
     waiting_count = sum(t.status == TicketStatus.WAITING for t in state.tickets)
     counter_count = len(state.settings.counter_pins)
     return {
         "revision": state.revision,
+        "lineage_id": state.lineage_id,
+        "stream_id": stream_id,
         "day": state.day,
         "call_sequences": state.call_sequences.copy(),
         "tickets": [ticket_view(t) for t in state.tickets],

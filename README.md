@@ -130,7 +130,13 @@ The TV's sound setting is on the admin page. Browsers only play sound after a cl
 If the server logs that it replaced state but could not sync the directory, the
 operation is active in the queue. A sudden shutdown can still lose that write.
 
+Open pages reconnect after a server restart and accept the restored queue even if
+its revision is lower. The TV starts tracking announcements from the new baseline.
+
 ## API notes
+
+Queue snapshots include a `lineage_id` stored with the queue and a `stream_id` that
+changes on startup. Compare revisions within the same lineage and stream.
 
 Send the `day` from `GET /api/state` with the ticket `number` for admin skip, requeue,
 delete and reorder, and for counter Done when it names a ticket. If the day
@@ -144,6 +150,8 @@ has changed, the server returns HTTP 409. Refresh the queue before trying again.
 ./.venv/bin/ruff format --check backend
 ./.venv/bin/pytest
 ```
+
+To run the frontend snapshot tests, use `node --test backend/tests/*.test.cjs`.
 
 The backend is FastAPI, and the pages are plain HTML, CSS and JavaScript with no build step. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 

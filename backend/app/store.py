@@ -72,7 +72,7 @@ def load_state(path: Path) -> AppState:
         path.rename(backup_path)
         logger.warning("Archived corrupt state at %s (%s)", backup_path, reason)
         return _save_initialized_state(path, state)
-    if _PIN_FIELDS - state.settings.model_fields_set:
+    if "lineage_id" not in state.model_fields_set or _PIN_FIELDS - state.settings.model_fields_set:
         return _save_initialized_state(path, state)
     return state
 

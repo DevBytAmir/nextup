@@ -18,7 +18,7 @@ function connectWs(onMessage, { pollInterval } = {}) {
   }
 
   async function refresh() {
-    if (document.hidden) return;
+    if (closed) return;
     const requestRevision = ++revision;
     const state = await apiGet("/api/state")
       .then((res) => (res.ok ? res.json() : null))
@@ -27,8 +27,11 @@ function connectWs(onMessage, { pollInterval } = {}) {
   }
 
   connect();
-  const pollTimer = pollInterval ? setInterval(refresh, pollInterval) : undefined;
+  const pollTimer = pollInterval ? setInterval(() => {
+    if (!document.hidden) refresh();
+  }, pollInterval) : undefined;
   return {
+    refresh,
     close() {
       closed = true;
       clearTimeout(reconnectTimer);

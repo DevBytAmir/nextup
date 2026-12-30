@@ -87,19 +87,25 @@ function renderCounter(counterId, state, token) {
   let renderedRevision = state.revision;
   let renderedDay = state.day;
 
-  function counterPost(path, body) {
+  async function counterPost(path, body) {
     if (getToken("counter") !== token) {
       location.reload();
       return;
     }
-    return apiPost(path, "counter", body);
+    message.textContent = "";
+    const response = await apiPost(path, "counter", body).catch(() => null);
+    if (!response) {
+      message.textContent = "Could not reach the queue. Try again.";
+    } else if (response.ok || response.status === 404 || response.status === 409) {
+      ws.refresh();
+    }
+    return response;
   }
 
   function showActive(ticket) {
     currentNumber.classList.remove("led-number--idle");
     currentNumber.textContent = `#${ticket.number}`;
     replayFlicker(currentNumber);
-    message.textContent = "";
     callBtn.disabled = true;
     recallBtn.disabled = true;
     againBtn.disabled = false;
@@ -116,7 +122,6 @@ function renderCounter(counterId, state, token) {
   }
 
   callBtn.addEventListener("click", async () => {
-    const day = renderedDay;
     const res = await counterPost("/api/counter/call-next");
     if (!res) return;
     if (res.status === 409) {
@@ -127,31 +132,24 @@ function renderCounter(counterId, state, token) {
           : "No one waiting";
       return;
     }
-    if (!res.ok) return;
-    const ticket = await res.json();
-    if (day === renderedDay) showActive(ticket);
   });
 
   recallBtn.addEventListener("click", async () => {
-    const day = renderedDay;
     const res = await counterPost("/api/counter/recall-previous");
     if (!res) return;
     if (res.status === 404) {
       message.textContent = "Nothing to recall";
       return;
     }
-    if (!res.ok) return;
-    const ticket = await res.json();
-    if (day === renderedDay) showActive(ticket);
   });
 
   againBtn.addEventListener("click", async () => {
-    const res = await counterPost("/api/counter/call-again")?.catch(() => null);
-    if (res?.status === 401) return;
-    if (res?.status === 404) {
+    const res = await counterPost("/api/counter/call-again");
+    if (!res || res.status === 401) return;
+    if (res.status === 404) {
       message.textContent = "You have no active ticket to call again";
     } else {
-      message.textContent = res?.ok ? "Called again" : "Could not call again. Try again.";
+      message.textContent = res.ok ? "Called again" : "Could not call again. Try again.";
     }
   });
 
@@ -162,23 +160,14 @@ function renderCounter(counterId, state, token) {
     if (!res) return;
     if (res.status === 409) {
       const body = await res.json().catch(() => null);
-      const latest = await apiGet("/api/state")
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null);
-      if (latest) syncFromState(latest);
       message.textContent = body?.detail === "active ticket has changed"
         ? "That ticket is no longer yours to finish"
         : body?.detail || "Could not finish that ticket. Refresh and try again.";
       return;
     }
-    if (day !== renderedDay) return;
     if (res.status === 404) {
       message.textContent = "That ticket is no longer yours to finish";
-      showIdle();
-      return;
     }
-    if (!res.ok) return;
-    showIdle();
   });
 
   function syncFromState(latestState) {
@@ -196,8 +185,7 @@ function renderCounter(counterId, state, token) {
       if (dayChanged || shownNumber !== `#${active.number}`) {
         showActive(active);
       }
-    } else if (shownNumber !== null) {
-      message.textContent = "That ticket is no longer yours to finish";
+    } else {
       showIdle();
     }
   }

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A save that replaced the state file stays in effect even if the final folder sync fails.
 - A slow display no longer delays saves or updates to the other screens. It reconnects instead.
+- A late response on the counter page no longer replaces newer queue information.
 
 ### Security
 

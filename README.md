@@ -44,6 +44,9 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 | Admin | `/admin` | Whoever runs the queue, with the admin PIN. Use this page to start a new day. |
 | TV | `/tv` | Everyone waiting. Shows current calls and wait information. Public and read-only. |
 
+Counter pages use the latest queue snapshot to show the active ticket. When a WebSocket
+update is missed, the page can also fetch the current queue after an action.
+
 The estimate uses the median time from call to completion among the last 20 served tickets,
 multiplied by the number waiting and divided by the number of configured counters. It appears
 once at least three of those tickets have valid timings. It describes the queue as a whole.

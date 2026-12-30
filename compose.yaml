@@ -1,0 +1,10 @@
+services:
+  nextup:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - nextup-data:/app/data
+
+volumes:
+  nextup-data:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Docker support: a Dockerfile and a Compose file that keeps the queue in a named volume.
+
 ## [1.1.0] - 2026-12-28
 
 ### Changed

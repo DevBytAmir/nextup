@@ -31,6 +31,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 - **Full control from the admin page.** Skip, requeue, reorder or delete tickets, issue numbers in bulk, and change the number of counters while the queue is running.
 - **Announcements on the TV.** A beep, or a spoken "Number 12, please go to counter 2", when a number is called.
 - **No database.** The queue lives in `data/state.json`, written atomically after every change, and a corrupt file is set aside instead of stopping the app.
+- **Docker support.** Run the app with Docker Compose and keep the queue in a named volume.
 
 ## The pages
 
@@ -54,6 +55,31 @@ python -m venv .venv
 ```
 
 Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
+
+### Run with Docker
+
+With Docker and the Compose plugin installed, run this from the project directory:
+
+```sh
+docker compose up --build -d
+```
+
+Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
+To stop the app, run `docker compose down`. The `nextup-data` volume keeps the queue
+and PINs across container replacements.
+
+To change the numbering and admin PINs with Docker, stop the app and copy the
+state file out. Edit the two PIN fields, then copy it back into the volume.
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps -T nextup cat /app/data/state.json > state.json
+# Edit numbering_pin and admin_pin in state.json before running the next command.
+docker compose run --rm --no-deps -T nextup sh -c 'cat > /app/data/state.json.tmp && mv /app/data/state.json.tmp /app/data/state.json' < state.json
+docker compose up -d
+```
+
+The local copy contains PINs. Keep it private or remove it after updating the volume.
 
 ## PINs and settings
 

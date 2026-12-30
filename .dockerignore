@@ -1,0 +1,13 @@
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!backend/
+!backend/**
+backend/tests/
+!frontend/
+!frontend/**
+!data/
+!data/.gitkeep
+**/__pycache__/
+**/*.pyc

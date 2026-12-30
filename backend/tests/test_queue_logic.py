@@ -1,5 +1,6 @@
 from backend.app.models import AppState, TicketStatus
 from backend.app.queue_logic import (
+    call_again,
     call_next,
     delete_ticket,
     issue_number,
@@ -326,5 +327,21 @@ def test_start_new_day_clears_all_ticket_statuses_and_restarts_numbering():
     assert state.settings == settings
     assert state.next_sequence == sequence
     assert state.day == 1
+    assert state.call_sequences == {}
     ticket = issue_number(state)
     assert (ticket.number, ticket.order) == (1, 1)
+
+
+def test_call_again_changes_the_announcement_without_changing_tickets():
+    state = AppState()
+    issue_numbers(state, 3)
+    active = call_next(state, counter=1)
+    call_next(state, counter=2)
+    before = state.model_copy(deep=True)
+
+    assert call_again(state, counter=1) == active
+    assert state.call_sequences[1] > before.call_sequences[1]
+    assert state.call_sequences[2] == before.call_sequences[2]
+    assert state.tickets == before.tickets
+    assert state.next_number == before.next_number
+    assert state.next_order == before.next_order

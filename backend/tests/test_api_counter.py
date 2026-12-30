@@ -270,3 +270,42 @@ def test_numbered_done_rejects_missing_and_prior_day(client, data_path):
     )
     assert done.status_code == 200
     assert done.json()["status"] == "served"
+
+
+def test_call_again_broadcasts_each_repeat_without_changing_the_ticket(client):
+    number = _auth_headers(_login(client, "number", "1111"))
+    counter = _auth_headers(_login(client, "counter", "2222", counter=1))
+    admin = _auth_headers(_login(client, "admin", "9999"))
+    client.post("/api/admin/sound-mode", json={"sound_mode": "announce"}, headers=admin)
+    client.post("/api/number/issue", headers=number)
+    ticket = client.post("/api/counter/call-next", headers=counter).json()
+
+    with client.websocket_connect("/ws") as ws:
+        initial = ws.receive_json()
+        prior_sequence = initial["call_sequences"]["1"]
+        for _ in range(2):
+            response = client.post("/api/counter/call-again", headers=counter)
+            assert response.status_code == 200
+            assert response.json() == ticket
+            update = ws.receive_json()
+            assert update == client.get("/api/state").json()
+            assert update["sound_mode"] == "announce"
+            assert update["tickets"] == initial["tickets"]
+            assert update["call_sequences"]["1"] > prior_sequence
+            prior_sequence = update["call_sequences"]["1"]
+
+
+def test_call_again_requires_an_active_ticket_at_the_authenticated_counter(client):
+    number = _auth_headers(_login(client, "number", "1111"))
+    first = _auth_headers(_login(client, "counter", "2222", counter=1))
+    second = _auth_headers(_login(client, "counter", "3333", counter=2))
+    client.post("/api/number/issue", headers=number)
+    client.post("/api/counter/call-next", headers=first)
+    before = client.get("/api/state").json()
+
+    assert client.post("/api/counter/call-again").status_code == 401
+    assert client.post("/api/counter/call-again", headers=number).status_code == 401
+    res = client.post("/api/counter/call-again", headers=second, json={"counter": 1})
+    assert res.status_code == 404
+    assert res.json()["detail"] == "no active ticket for this counter"
+    assert client.get("/api/state").json() == before

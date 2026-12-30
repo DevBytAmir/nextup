@@ -16,6 +16,7 @@ from .auth import (
 )
 from .models import AppState, SoundMode, TicketStatus, public_view
 from .queue_logic import (
+    call_again,
     call_next,
     delete_ticket,
     has_active_ticket,
@@ -294,6 +295,20 @@ async def call_next_route(request: Request) -> dict:
         ticket = call_next(state, counter)
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="no one waiting")
+        await _persist_and_broadcast(request, state)
+    return ticket.model_dump(mode="json")
+
+
+@router.post("/counter/call-again", dependencies=[Depends(require_counter)])
+async def call_again_route(request: Request) -> dict:
+    async with request.app.state.lock:
+        counter = await _require_configured_counter(request)
+        state = request.app.state.queue_state.model_copy(deep=True)
+        ticket = call_again(state, counter)
+        if ticket is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="no active ticket for this counter"
+            )
         await _persist_and_broadcast(request, state)
     return ticket.model_dump(mode="json")
 

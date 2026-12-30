@@ -22,6 +22,7 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "counter_count": 2,
         "revision": 1,
         "day": 0,
+        "call_sequences": {},
         "sound_mode": "off",
     }
 

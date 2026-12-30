@@ -13,6 +13,7 @@ def test_ws_sends_public_view_on_connect(client):
         "counter_count": 2,
         "revision": 1,
         "day": 0,
+        "call_sequences": {},
         "sound_mode": "off",
     }
 

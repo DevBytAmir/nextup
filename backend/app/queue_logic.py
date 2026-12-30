@@ -5,6 +5,7 @@ from .models import AppState, Ticket, TicketStatus
 
 def start_new_day(state: AppState) -> None:
     state.tickets.clear()
+    state.call_sequences.clear()
     state.next_number = 1
     state.next_order = 1
     state.day += 1
@@ -33,8 +34,23 @@ def _touch(state: AppState, ticket: Ticket) -> None:
     state.next_sequence += 1
 
 
+def _active_ticket(state: AppState, counter: int) -> Ticket | None:
+    return next(
+        (t for t in state.tickets if t.status == TicketStatus.CALLED and t.counter == counter),
+        None,
+    )
+
+
 def has_active_ticket(state: AppState, counter: int) -> bool:
-    return any(t.status == TicketStatus.CALLED and t.counter == counter for t in state.tickets)
+    return _active_ticket(state, counter) is not None
+
+
+def call_again(state: AppState, counter: int) -> Ticket | None:
+    ticket = _active_ticket(state, counter)
+    if ticket is not None:
+        state.call_sequences[counter] = state.next_sequence
+        state.next_sequence += 1
+    return ticket
 
 
 def call_next(state: AppState, counter: int) -> Ticket | None:
@@ -47,6 +63,7 @@ def call_next(state: AppState, counter: int) -> Ticket | None:
     ticket.status = TicketStatus.CALLED
     ticket.counter = counter
     _touch(state, ticket)
+    state.call_sequences[counter] = ticket.touched_at
     return ticket
 
 
@@ -97,6 +114,7 @@ def recall_previous(state: AppState, counter: int) -> Ticket | None:
     ticket = max(candidates, key=lambda t: t.touched_at)
     ticket.status = TicketStatus.CALLED
     _touch(state, ticket)
+    state.call_sequences[counter] = ticket.touched_at
     return ticket
 
 

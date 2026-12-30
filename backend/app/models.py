@@ -40,6 +40,7 @@ class AppState(BaseModel):
     next_number: int = 1
     next_order: int = 1
     next_sequence: int = 1
+    call_sequences: dict[int, int] = Field(default_factory=dict)
     settings: Settings = Field(default_factory=Settings)
 
 
@@ -48,6 +49,7 @@ def public_view(state: AppState) -> dict:
     return {
         "revision": state.revision,
         "day": state.day,
+        "call_sequences": state.call_sequences.copy(),
         "tickets": [t.model_dump(mode="json") for t in state.tickets],
         "next_number": state.next_number,
         "counter_count": len(state.settings.counter_pins),

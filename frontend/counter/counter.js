@@ -61,6 +61,7 @@ function renderCounter(counterId, state, token) {
       <div class="button-row">
         <button id="call-next-btn" class="btn-primary">Call Next</button>
         <button id="recall-btn">Call Previous</button>
+        <button id="call-again-btn" disabled>Call again</button>
         <button id="done-btn" disabled>Done</button>
       </div>
       <p id="counter-message"></p>
@@ -80,6 +81,7 @@ function renderCounter(counterId, state, token) {
   const currentNumber = document.getElementById("current-number");
   const callBtn = document.getElementById("call-next-btn");
   const recallBtn = document.getElementById("recall-btn");
+  const againBtn = document.getElementById("call-again-btn");
   const doneBtn = document.getElementById("done-btn");
   const message = document.getElementById("counter-message");
   let renderedRevision = state.revision;
@@ -100,6 +102,7 @@ function renderCounter(counterId, state, token) {
     message.textContent = "";
     callBtn.disabled = true;
     recallBtn.disabled = true;
+    againBtn.disabled = false;
     doneBtn.disabled = false;
   }
 
@@ -108,6 +111,7 @@ function renderCounter(counterId, state, token) {
     currentNumber.textContent = "–";
     callBtn.disabled = false;
     recallBtn.disabled = false;
+    againBtn.disabled = true;
     doneBtn.disabled = true;
   }
 
@@ -139,6 +143,16 @@ function renderCounter(counterId, state, token) {
     if (!res.ok) return;
     const ticket = await res.json();
     if (day === renderedDay) showActive(ticket);
+  });
+
+  againBtn.addEventListener("click", async () => {
+    const res = await counterPost("/api/counter/call-again")?.catch(() => null);
+    if (res?.status === 401) return;
+    if (res?.status === 404) {
+      message.textContent = "You have no active ticket to call again";
+    } else {
+      message.textContent = res?.ok ? "Called again" : "Could not call again. Try again.";
+    }
   });
 
   doneBtn.addEventListener("click", async () => {

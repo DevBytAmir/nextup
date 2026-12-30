@@ -2,7 +2,7 @@ const POLL_INTERVAL_MS = 10000;
 
 let renderedCounterCount = 0;
 let renderedRevision = -1;
-let previousCalled = {};
+let previousCallSequences = {};
 let hasRenderedOnce = false;
 let audioCtx = null;
 let audioUnlocked = false;
@@ -139,11 +139,12 @@ function render(state) {
   for (let counter = 1; counter <= state.counter_count; counter++) {
     const value = called[counter] ?? "–";
     updateCounterTile(counter, value);
-    if (hasRenderedOnce && value !== "–" && value !== previousCalled[counter]) {
+    const sequence = state.call_sequences[counter];
+    if (hasRenderedOnce && value !== "–" && sequence > (previousCallSequences[counter] ?? 0)) {
       announce(state.sound_mode, `Number ${value}, please go to counter ${counter}`);
     }
   }
-  previousCalled = called;
+  previousCallSequences = state.call_sequences;
   hasRenderedOnce = true;
 
   const waitingCount = state.tickets.filter((t) => t.status === "waiting").length;

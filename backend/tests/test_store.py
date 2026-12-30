@@ -1,5 +1,8 @@
 import json
 
+import pytest
+
+from backend.app import models
 from backend.app.models import AppState, Ticket
 from backend.app.store import default_state, load_state, save_state
 
@@ -23,7 +26,8 @@ def test_load_state_creates_default_file_when_missing(tmp_path):
 
 def test_load_state_defaults_legacy_revision_to_zero(tmp_path):
     path = tmp_path / "state.json"
-    path.write_text('{"next_number": 5}', encoding="utf-8")
+    legacy = AppState(next_number=5).model_dump_json(exclude={"revision"})
+    path.write_text(legacy, encoding="utf-8")
 
     state = load_state(path)
 
@@ -82,3 +86,60 @@ def test_load_state_recovers_from_schema_incompatible_json(tmp_path):
     assert state.tickets == []
     backups = list(tmp_path.glob("state.json.corrupt-*"))
     assert len(backups) == 1
+
+
+def test_first_start_generates_and_logs_pins_once(tmp_path, monkeypatch, caplog):
+    for name in ("NEXTUP_ADMIN_PIN", "NEXTUP_NUMBER_PIN", "NEXTUP_COUNTER_PINS"):
+        monkeypatch.delenv(name, raising=False)
+    values = iter((12345678, 23456789, 34567890, 45678901))
+    monkeypatch.setattr(models, "randbelow", lambda upper: next(values))
+    path = tmp_path / "state.json"
+
+    created = load_state(path)
+
+    assert created.settings.numbering_pin == "12345678"
+    assert created.settings.counter_pins == ["23456789", "34567890"]
+    assert created.settings.admin_pin == "45678901"
+    for pin in ("12345678", "23456789", "34567890", "45678901"):
+        assert caplog.text.count(pin) == 1
+    caplog.clear()
+    assert load_state(path) == created
+    assert caplog.text == ""
+
+
+def test_first_start_uses_environment_and_existing_state_keeps_its_pins(
+    tmp_path, monkeypatch, caplog
+):
+    path = tmp_path / "state.json"
+    monkeypatch.setenv("NEXTUP_ADMIN_PIN", "060101")
+    monkeypatch.setenv("NEXTUP_NUMBER_PIN", "060102")
+    monkeypatch.setenv("NEXTUP_COUNTER_PINS", "060103, 060104,060105")
+
+    created = load_state(path)
+
+    assert created.settings.admin_pin == "060101"
+    assert created.settings.numbering_pin == "060102"
+    assert created.settings.counter_pins == ["060103", "060104", "060105"]
+    assert caplog.text == ""
+    monkeypatch.setenv("NEXTUP_ADMIN_PIN", "invalid replacement")
+    monkeypatch.setenv("NEXTUP_COUNTER_PINS", "1234")
+    assert load_state(path) == created
+    assert caplog.text == ""
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("NEXTUP_ADMIN_PIN", "wrong"),
+        ("NEXTUP_NUMBER_PIN", ""),
+        ("NEXTUP_COUNTER_PINS", "1234,,5678"),
+    ],
+)
+def test_invalid_bootstrap_pin_is_rejected_without_logging_it(tmp_path, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    path = tmp_path / "state.json"
+
+    with pytest.raises(ValueError, match=name):
+        load_state(path)
+
+    assert not path.exists()

@@ -8,11 +8,12 @@ def test_default_app_state_is_empty_with_numbering_starting_at_one():
     assert isinstance(state.settings, Settings)
 
 
-def test_default_settings_have_expected_pins():
+def test_default_settings_generate_eight_digit_pins():
     settings = Settings()
-    assert settings.numbering_pin == "1111"
-    assert settings.counter_pins == ["2222", "3333"]
-    assert settings.admin_pin == "9999"
+    assert len(settings.counter_pins) == 2
+    for pin in [settings.admin_pin, settings.numbering_pin, *settings.counter_pins]:
+        assert len(pin) == 8
+        assert pin.isascii() and pin.isdigit()
 
 
 def test_ticket_defaults_to_waiting_with_no_counter():

@@ -2,33 +2,66 @@ from __future__ import annotations
 
 import errno
 import json
+import logging
 import os
 import time
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from .models import AppState
+from .auth import is_valid_pin
+from .models import AppState, Settings
+
+logger = logging.getLogger("uvicorn.error")
+_PIN_FIELDS = {"numbering_pin", "admin_pin", "counter_pins"}
 
 
 def default_state() -> AppState:
-    return AppState()
+    pins = {}
+    for field, name in (("admin_pin", "NEXTUP_ADMIN_PIN"), ("numbering_pin", "NEXTUP_NUMBER_PIN")):
+        value = os.getenv(name)
+        if value is not None:
+            if not is_valid_pin(value):
+                raise ValueError(f"{name} must be 1 to 8 ASCII digits")
+            pins[field] = value
+
+    value = os.getenv("NEXTUP_COUNTER_PINS")
+    if value is not None:
+        counter_pins = [pin.strip() for pin in value.split(",")]
+        if not 1 <= len(counter_pins) <= 20 or not all(map(is_valid_pin, counter_pins)):
+            raise ValueError("NEXTUP_COUNTER_PINS must list 1 to 20 PINs of 1 to 8 ASCII digits")
+        pins["counter_pins"] = counter_pins
+
+    return AppState(settings=Settings(**pins))
+
+
+def _save_initialized_state(path: Path, state: AppState) -> AppState:
+    save_state(path, state)
+    settings = state.settings
+    generated = _PIN_FIELDS - settings.model_fields_set
+    if "admin_pin" in generated:
+        logger.warning("Generated admin PIN: %s", settings.admin_pin)
+    if "numbering_pin" in generated:
+        logger.warning("Generated numbering PIN: %s", settings.numbering_pin)
+    if "counter_pins" in generated:
+        for counter, pin in enumerate(settings.counter_pins, start=1):
+            logger.warning("Generated PIN for counter %s: %s", counter, pin)
+    return state
 
 
 def load_state(path: Path) -> AppState:
     if not path.exists():
-        state = default_state()
-        save_state(path, state)
-        return state
+        return _save_initialized_state(path, default_state())
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return AppState.model_validate(data)
+        state = AppState.model_validate(data)
     except (json.JSONDecodeError, ValidationError):
         backup_path = path.with_suffix(f"{path.suffix}.corrupt-{int(time.time())}")
         path.rename(backup_path)
-        state = default_state()
-        save_state(path, state)
-        return state
+        return _save_initialized_state(path, default_state())
+    if _PIN_FIELDS - state.settings.model_fields_set:
+        return _save_initialized_state(path, state)
+    return state
 
 
 def save_state(path: Path, state: AppState) -> None:

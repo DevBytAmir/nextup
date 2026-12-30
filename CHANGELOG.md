@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Call again on the counter page repeats the current number on the TV.
 - The number page and the TV show how many people are waiting and an estimated wait based on recent service times.
 
+### Security
+
+- There are no default PINs anymore. Set them with environment variables, or read the PINs generated at first start in the server log.
+
 ## [1.1.0] - 2026-12-28
 
 ### Changed

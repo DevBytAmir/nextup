@@ -12,7 +12,10 @@ def data_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def app(data_path: Path):
+def app(data_path: Path, monkeypatch):
+    monkeypatch.setenv("NEXTUP_ADMIN_PIN", "9999")
+    monkeypatch.setenv("NEXTUP_NUMBER_PIN", "1111")
+    monkeypatch.setenv("NEXTUP_COUNTER_PINS", "2222,3333")
     return create_app(data_path)
 
 

@@ -23,8 +23,8 @@ def test_check_pin_accepts_admin_pin_for_admin_page():
 
 
 def test_check_pin_rejects_wrong_pin():
-    settings = Settings()
-    assert check_pin("admin", "0000", settings) is False
+    settings = Settings(admin_pin="4321", numbering_pin="1234")
+    assert check_pin("admin", settings.numbering_pin, settings) is False
 
 
 def test_check_pin_rejects_unknown_page():
@@ -39,7 +39,7 @@ def test_check_counter_pin_accepts_a_counters_own_pin():
 
 
 def test_check_counter_pin_rejects_another_counters_pin():
-    settings = Settings()
+    settings = Settings(counter_pins=["1234", "2345"])
     assert check_counter_pin(1, settings.counter_pins[1], settings) is False
     assert check_counter_pin(2, settings.counter_pins[0], settings) is False
 

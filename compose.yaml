@@ -1,6 +1,11 @@
 services:
   nextup:
     build: .
+    # Set these in your shell or .env, then uncomment the entries you want to use.
+    # environment:
+    #   NEXTUP_ADMIN_PIN: "${NEXTUP_ADMIN_PIN}"
+    #   NEXTUP_NUMBER_PIN: "${NEXTUP_NUMBER_PIN}"
+    #   NEXTUP_COUNTER_PINS: "${NEXTUP_COUNTER_PINS}"
     ports:
       - "8000:8000"
     volumes:

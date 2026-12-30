@@ -71,6 +71,7 @@ docker compose up --build -d
 ```
 
 Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
+On the first start, run `docker compose logs nextup` to find any generated PINs.
 To stop the app, run `docker compose down`. The `nextup-data` volume keeps the queue
 and PINs across container replacements.
 
@@ -89,7 +90,20 @@ The local copy contains PINs. Keep it private or remove it after updating the vo
 
 ## PINs and settings
 
-The default PINs are `1111` for issuing numbers, `2222` and `3333` for counters 1 and 2, and `9999` for admin. Change them before you use nextup with real people:
+On the first start, nextup reads any PINs you supply through these environment variables:
+
+- `NEXTUP_ADMIN_PIN` for the admin page.
+- `NEXTUP_NUMBER_PIN` for issuing numbers.
+- `NEXTUP_COUNTER_PINS` for the counters, in counter order as a comma-separated list.
+
+Use 1 to 8 ASCII digits per PIN and list up to 20 counter PINs. If you omit a variable,
+nextup generates an eight-digit PIN for that role, or two PINs if you omit the counter
+list. It prints generated PINs once to the server log, so keep that log private. With
+Docker, use the commented environment section in `compose.yaml` to pass in your own PINs.
+
+Existing state files keep their PINs even if you change the environment variables.
+
+To change saved PINs:
 
 - **Counter PINs** and the number of counters are changed on the admin page.
 - **The numbering and admin PINs** live in `data/state.json`, which is created on the first start. Stop the app, edit `numbering_pin` and `admin_pin`, and start it again.

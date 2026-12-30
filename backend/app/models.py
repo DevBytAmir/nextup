@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from math import ceil
+from secrets import randbelow
 from statistics import median
 
 from pydantic import BaseModel, Field
@@ -33,10 +34,14 @@ class Ticket(BaseModel):
     served_at: float | None = None
 
 
+def _random_pin() -> str:
+    return f"{randbelow(100_000_000):08d}"
+
+
 class Settings(BaseModel):
-    numbering_pin: str = "1111"
-    counter_pins: list[str] = Field(default_factory=lambda: ["2222", "3333"])
-    admin_pin: str = "9999"
+    numbering_pin: str = Field(default_factory=_random_pin)
+    counter_pins: list[str] = Field(default_factory=lambda: [_random_pin(), _random_pin()])
+    admin_pin: str = Field(default_factory=_random_pin)
     sound_mode: SoundMode = SoundMode.OFF
 
 

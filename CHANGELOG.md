@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs the frontend tests in Node and Chromium, installs the wheel, and checks that the container keeps its state across a restart.
 - The README explains why nextup runs one worker, who owns the state files, and how to back up and restore a native or Docker install.
 
+### Changed
+
+- The README demo and screenshots show Call again and the estimated wait.
+
 ### Fixed
 
 - A save that replaced the state file stays in effect even if the final folder sync fails.

@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/github/license/DevBytAmir/nextup?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=flat-square)](pyproject.toml)
 
-<img src="docs/demo.webp" alt="The number page issues four tickets, counter 1 calls #1, counter 2 calls #2, and the TV on the right updates with each call" width="900">
+<img src="docs/demo.webp" alt="The number page issues four tickets, counters 1 and 2 call #1 and #2, counter 1 finishes #1, calls #3 and calls it again, and the TV on the right updates with each call" width="900">
 
 </div>
 
@@ -19,9 +19,9 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 
 | TV | Admin |
 | --- | --- |
-| <img src="docs/screens/tv.png" alt="The TV page showing #3 at counter 1, #4 at counter 2, four waiting and the numbers called recently" width="420"> | <img src="docs/screens/admin.png" alt="The admin page with the waiting, called and served tickets and a control for each" width="420"> |
+| <img src="docs/screens/tv.png" alt="The TV page showing #5 at counter 1, #6 at counter 2, four waiting, a 9 minute estimated wait and the numbers called recently" width="420"> | <img src="docs/screens/admin.png" alt="The admin page with the waiting, called and served tickets and a control for each" width="420"> |
 | **Issue number** | **Counter** |
-| <img src="docs/screens/number.png" alt="The number page with its Take a number button and the last numbers issued" width="200"> | <img src="docs/screens/counter.png" alt="Counter 2 serving #4, with Call Next, Call Previous and Done" width="320"> |
+| <img src="docs/screens/number.png" alt="The number page after issuing #10, with four waiting and a 9 minute estimated wait for #10" width="200"> | <img src="docs/screens/counter.png" alt="Counter 2 serving #6, with Call Next, Call Previous, Call again and Done" width="320"> |
 
 ## Features
 

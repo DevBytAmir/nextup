@@ -37,6 +37,10 @@ router = APIRouter(prefix="/api")
 _VALID_PAGES = ("number", "counter", "admin")
 
 
+_require_admin_session = require_page("admin")
+_require_number_session = require_page("number")
+
+
 class LoginRequest(BaseModel):
     page: str
     pin: str
@@ -113,9 +117,10 @@ async def get_state(request: Request) -> dict:
     return public_view(request.app.state.queue_state)
 
 
-@router.post("/number/issue", dependencies=[Depends(require_page("number"))])
+@router.post("/number/issue", dependencies=[Depends(_require_number_session)])
 async def issue(request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_number_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = issue_number(state)
         await _persist_and_broadcast(request, state)
@@ -144,18 +149,20 @@ def _check_ticket_day(state: AppState, day: int) -> None:
         )
 
 
-@router.post("/admin/new-day", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/new-day", dependencies=[Depends(_require_admin_session)])
 async def new_day_route(request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         start_new_day(state)
         await _persist_and_broadcast(request, state)
     return {"day": state.day}
 
 
-@router.post("/admin/skip", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/skip", dependencies=[Depends(_require_admin_session)])
 async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         _check_ticket_day(state, payload.day)
         ticket = skip_ticket(state, payload.number)
@@ -165,9 +172,10 @@ async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
     return ticket_view(ticket)
 
 
-@router.post("/admin/requeue", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/requeue", dependencies=[Depends(_require_admin_session)])
 async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         _check_ticket_day(state, payload.day)
         ticket = requeue_ticket(state, payload.number)
@@ -179,9 +187,10 @@ async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
     return ticket_view(ticket)
 
 
-@router.post("/admin/delete", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/delete", dependencies=[Depends(_require_admin_session)])
 async def delete_route(payload: TicketNumberRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         _check_ticket_day(state, payload.day)
         deleted = delete_ticket(state, payload.number)
@@ -191,9 +200,10 @@ async def delete_route(payload: TicketNumberRequest, request: Request) -> dict:
     return {"deleted": True}
 
 
-@router.post("/admin/reorder", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/reorder", dependencies=[Depends(_require_admin_session)])
 async def reorder_route(payload: ReorderRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         _check_ticket_day(state, payload.day)
         moved = reorder_ticket(state, payload.number, payload.direction)
@@ -209,19 +219,21 @@ class BulkIssueRequest(BaseModel):
     count: int = Field(ge=1, le=200)
 
 
-@router.post("/admin/issue-bulk", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/issue-bulk", dependencies=[Depends(_require_admin_session)])
 async def issue_bulk_route(payload: BulkIssueRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         tickets = issue_numbers(state, payload.count)
         await _persist_and_broadcast(request, state)
     return {"tickets": [ticket_view(t) for t in tickets]}
 
 
-@router.post("/admin/counters", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/counters", dependencies=[Depends(_require_admin_session)])
 async def update_counters(payload: CounterPinsRequest, request: Request) -> dict:
     pins = [p.strip() for p in payload.counter_pins]
     async with request.app.state.lock:
+        await _require_admin_session(request)
         current = request.app.state.queue_state
         if payload.counter_count not in (None, len(current.settings.counter_pins)):
             raise HTTPException(
@@ -275,9 +287,10 @@ class SoundModeRequest(BaseModel):
     sound_mode: SoundMode
 
 
-@router.post("/admin/sound-mode", dependencies=[Depends(require_page("admin"))])
+@router.post("/admin/sound-mode", dependencies=[Depends(_require_admin_session)])
 async def update_sound_mode(payload: SoundModeRequest, request: Request) -> dict:
     async with request.app.state.lock:
+        await _require_admin_session(request)
         state = request.app.state.queue_state.model_copy(deep=True)
         state.settings.sound_mode = payload.sound_mode
         await _persist_and_broadcast(request, state)

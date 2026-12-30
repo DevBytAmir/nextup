@@ -131,3 +131,44 @@ def test_wait_info_is_saved_and_broadcast_after_enough_completions(client, data_
     saved = load_state(data_path)
     assert saved.tickets[2].called_at == 300
     assert saved.tickets[2].served_at == 380
+
+
+@pytest.mark.parametrize(
+    ("page", "pin", "path", "body"),
+    [
+        ("number", "1111", "number/issue", {}),
+        ("admin", "9999", "admin/new-day", {}),
+        ("admin", "9999", "admin/skip", {"number": 1, "day": 0}),
+        ("admin", "9999", "admin/requeue", {"number": 1, "day": 0}),
+        ("admin", "9999", "admin/delete", {"number": 1, "day": 0}),
+        ("admin", "9999", "admin/reorder", {"number": 1, "day": 0, "direction": "up"}),
+        ("admin", "9999", "admin/issue-bulk", {"count": 1}),
+        ("admin", "9999", "admin/counters", {"counter_pins": ["5555"]}),
+        ("admin", "9999", "admin/sound-mode", {"sound_mode": "beep"}),
+    ],
+)
+async def test_queued_mutation_rechecks_session_after_logout(client, app, page, pin, path, body):
+    headers = {"Authorization": f"Bearer {_login(client, page, pin)}"}
+    waiting = asyncio.Event()
+
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self):
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
+    lock = app.state.lock = ObservedLock()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+        before = (await api.get("/api/state")).json()
+        async with lock:
+            request = asyncio.create_task(api.post(f"/api/{path}", headers=headers, json=body))
+            try:
+                await asyncio.wait_for(waiting.wait(), timeout=5)
+                assert (await api.post("/api/logout", headers=headers)).status_code == 200
+            except BaseException:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                raise
+
+        assert (await request).status_code == 401
+        assert (await api.get("/api/state")).json() == before

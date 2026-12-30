@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After five wrong PINs in a minute, logins to that page from the same address pause for 30 seconds.
 - A corrupt state file no longer brings back known PINs: the server logs where it set the file aside and generates new PINs.
 - On Linux and macOS, only the owner can open the data folder and its state files.
+- Admin and number page actions check the session again after waiting their turn, so a session that ended meanwhile cannot change the queue.
 
 ## [1.1.0] - 2026-12-28
 

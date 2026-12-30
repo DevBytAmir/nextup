@@ -57,25 +57,27 @@ the median by the relevant count and divides by the number of staffed counters.
 
 ## Run it
 
-Python 3.11 or newer.
+Use Python 3.11 or newer. Run exactly one Uvicorn worker for each data directory.
+Workers keep their own queue and can overwrite each other's changes.
 
 ```sh
 git clone https://github.com/DevBytAmir/nextup.git
 cd nextup
 python -m venv .venv
 ./.venv/bin/pip install -e .       # .venv\Scripts\pip on Windows
-./.venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+./.venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
 Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
 
 You can also install a built wheel and run the same Uvicorn command from any
-directory. The frontend is included. State lives in `./data` under the current
+directory with one worker. The frontend is included. State lives in `./data` under the current
 working directory by default. Set `NEXTUP_DATA_DIR` to use a different directory.
 
 ### Run with Docker
 
-With Docker and the Compose plugin installed, run this from the project directory:
+With Docker and the Compose plugin installed, run this from the project directory.
+The image runs one Uvicorn worker. Keep one nextup container per state volume.
 
 ```sh
 docker compose up --build -d
@@ -86,23 +88,85 @@ On the first start, run `docker compose logs nextup` to find any generated PINs.
 To stop the app, run `docker compose down`. The `nextup-data` volume keeps the queue
 and PINs across container replacements.
 
-To change the numbering and admin PINs with Docker, stop the app and copy the
-state file out. Edit the two PIN fields, then copy it back into the volume.
+## Back up or restore state
+
+Stop the server before copying or restoring state so no worker can write during
+the operation. Backups include tickets, settings, and PINs. Keep backup files
+readable only by their owner and store them somewhere private.
+
+### Native backup and restore
+
+Run these POSIX shell commands as the same account that starts nextup, from its
+usual working directory. Export the same `NEXTUP_DATA_DIR` if you set it on
+startup. The data directory must be owned by that account with mode `0700`, and
+its state file should have mode `0600`. Use a dedicated directory.
+
+To make a backup, run:
 
 ```sh
+set -e
+umask 077
+data_dir=${NEXTUP_DATA_DIR:-./data}
+backup=$(mktemp ./nextup-state.XXXXXX)
+cat "$data_dir/state.json" > "$backup"
+printf 'Backup saved to %s\n' "$backup"
+```
+
+To restore, set `backup` to the file you want if you opened a new shell. The
+following commands replace the live file. Start nextup again with one worker
+after they succeed.
+
+```sh
+set -e
+umask 077
+data_dir=${NEXTUP_DATA_DIR:-./data}
+mkdir -p "$data_dir"
+chmod 700 "$data_dir"
+temp=$(mktemp "$data_dir/.state.json.XXXXXX")
+cat "$backup" > "$temp"
+mv "$temp" "$data_dir/state.json"
+```
+
+### Docker backup and restore
+
+Compose mounts the named `nextup-data` volume at `/app/data`. Run these commands
+from the same Compose project so they use the same volume. The `nextup` user
+inside the image owns the data directory. If you bring your own volume or bind
+mount, set its directory and state file ownership to that user's numeric UID
+and GID. Run `docker compose run --rm --no-deps nextup id` to get the IDs. Use
+mode `0700` for the directory and `0600` for the state file. If you override
+`NEXTUP_DATA_DIR` in the container, mount the volume there and use the new
+path in the commands.
+
+To export a backup, run:
+
+```sh
+set -e
 docker compose stop
-state_copy=$(mktemp)
-docker compose run --rm --no-deps -T nextup cat /app/data/state.json > "$state_copy"
-# Edit numbering_pin and admin_pin in the file at "$state_copy".
+umask 077
+backup=$(mktemp ./nextup-state.XXXXXX)
+docker compose run --rm --no-deps -T nextup cat /app/data/state.json > "$backup"
+printf 'Backup saved to %s\n' "$backup"
+```
+
+To restore, set `backup` to the desired file, then run the commands below.
+This replaces the live file and starts the app again. To edit the numbering
+or admin PIN with Docker, edit a private copy of the backup and restore that
+copy. Keep one nextup container and one worker on the volume.
+
+```sh
+set -e
+docker compose stop
 docker compose run --rm --no-deps -T nextup sh -c '
-  temp=$(mktemp /app/data/state.XXXXXX) &&
+  temp=$(mktemp /app/data/.state.json.XXXXXX) &&
   cat > "$temp" &&
   mv "$temp" /app/data/state.json
-' < "$state_copy"
+' < "$backup"
 docker compose up -d
 ```
 
-The local copy contains PINs. Keep it private or remove it after updating the volume.
+Keep the named volume when stopping the service. `docker compose down -v`
+deletes it.
 
 ## PINs and settings
 

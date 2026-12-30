@@ -43,4 +43,9 @@ include = ["backend", "backend.app"]
 namespaces = false
 
 [tool.setuptools.package-data]
-backend = ["frontend/*/*.html", "frontend/*/*.js", "frontend/*/*.css"]
+backend = [
+    "frontend/*/*.html",
+    "frontend/*/*.js",
+    "frontend/*/*.css",
+    "frontend/shared/fonts/*",
+]

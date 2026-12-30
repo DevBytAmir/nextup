@@ -1,3 +1,19 @@
+/* Manrope and JetBrains Mono are bundled (SIL Open Font License, see fonts/) so the pages
+   look the same on a display without internet access. */
+@font-face {
+  font-family: "Manrope";
+  src: url("/frontend/shared/fonts/Manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/frontend/shared/fonts/JetBrainsMono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
 :root {
   --bg: #ffffff;
   --surface: #ffffff;

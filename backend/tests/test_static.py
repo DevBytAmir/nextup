@@ -74,3 +74,24 @@ def test_ticket_action_buttons_have_clear_accessible_names(client):
     counter = client.get("/frontend/counter/counter.js").text
     assert 'id="call-again-btn" disabled>Call again</button>' in counter
     assert 'id="counter-message" role="status"' in counter
+
+
+@pytest.mark.parametrize("page", ["/number", "/counter", "/admin", "/tv"])
+def test_pages_load_nothing_from_the_internet(client, page):
+    html = client.get(page, follow_redirects=True).text
+    assert "https://" not in html
+    assert "http://" not in html
+
+
+def test_bundled_fonts_are_served_with_their_licenses(client):
+    stylesheet = client.get("/frontend/shared/style.css").text
+    assert "url(" in stylesheet
+    assert "https://" not in stylesheet
+    for name in ("Manrope.woff2", "JetBrainsMono.woff2"):
+        assert f'url("/frontend/shared/fonts/{name}")' in stylesheet
+        response = client.get(f"/frontend/shared/fonts/{name}")
+        assert response.status_code == 200
+        assert response.content[:4] == b"wOF2"
+    for name in ("Manrope-OFL.txt", "JetBrainsMono-OFL.txt"):
+        response = client.get(f"/frontend/shared/fonts/{name}")
+        assert "SIL Open Font License" in response.text

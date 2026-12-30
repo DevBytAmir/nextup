@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Screen readers can name the PIN fields and ticket controls and announce form errors.
 - Staff see when an action is in progress or fails, and retrying a number that was not confirmed never issues a second ticket.
 - Displays reconnect with a randomized backoff, and NEXTUP_MAX_WEBSOCKETS limits open connections (100 by default).
+- The pages bundle Manrope and JetBrains Mono instead of loading them from Google Fonts, so a display without internet access looks the same. The README explains how to test sound on the TV.
 
 ### Security
 

@@ -138,7 +138,18 @@ To change saved PINs:
 - **Counter PINs** and the number of counters are changed on the admin page.
 - **The numbering and admin PINs** live in `data/state.json`, which is created on the first start. Stop the app, edit `numbering_pin` and `admin_pin`, and start it again.
 
-The TV's sound setting is on the admin page. Browsers only play sound after a click, so tap the TV screen once after opening it.
+## Test the TV display and sound
+
+The pages bundle their fonts, so a TV without internet access looks the same as one with it.
+
+1. Open `/tv` in the browser on the TV or the device connected to it. Unmute the
+   device and tap or click the display once to enable sound.
+2. On the admin page, select **Beep** and save the sound setting. Issue a test
+   number, call it at a counter, and use **Call again** to check that both calls beep.
+3. Select **Voice announce** and save. Use **Call again** and check that the TV speaks
+   the ticket and counter numbers. For an offline kiosk, repeat this with internet
+   access disabled and the nextup server still reachable. If speech is unavailable,
+   test the device's offline voices or use **Beep**.
 
 If the server logs that it replaced state but could not sync the directory, the
 operation is active in the queue. A sudden shutdown can still lose that write.

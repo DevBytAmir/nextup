@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from enum import StrEnum
 from math import ceil
 from secrets import randbelow
@@ -59,7 +60,7 @@ class AppState(BaseModel):
     settings: Settings = Field(default_factory=Settings)
 
 
-def _wait_estimate(state: AppState, waiting_count: int, counter_count: int) -> int | None:
+def _typical_service_seconds(state: AppState) -> float | None:
     recent = sorted(
         (t for t in state.tickets if t.status == TicketStatus.SERVED),
         key=lambda t: t.touched_at,
@@ -72,19 +73,22 @@ def _wait_estimate(state: AppState, waiting_count: int, counter_count: int) -> i
         and ticket.served_at is not None
         and 0 < ticket.served_at - ticket.called_at < float("inf")
     ]
-    if len(samples) < MIN_WAIT_SAMPLES or not counter_count:
-        return None
-    return ceil(median(samples) * (waiting_count / counter_count))
+    return median(samples) if len(samples) >= MIN_WAIT_SAMPLES else None
 
 
 def ticket_view(ticket: Ticket) -> dict:
     return ticket.model_dump(mode="json", exclude={"called_at", "served_at"})
 
 
-def public_view(state: AppState, stream_id: str) -> dict:
+def public_view(state: AppState, stream_id: str, staffed: Collection[int] = ()) -> dict:
     """State as sent to clients, never PINs."""
     waiting_count = sum(t.status == TicketStatus.WAITING for t in state.tickets)
     counter_count = len(state.settings.counter_pins)
+    staffed_count = sum(counter in staffed for counter in range(1, counter_count + 1))
+    typical_seconds = _typical_service_seconds(state) if staffed_count else None
+    queue_wait = None
+    if typical_seconds is not None:
+        queue_wait = ceil(typical_seconds * (waiting_count / staffed_count))
     return {
         "revision": state.revision,
         "lineage_id": state.lineage_id,
@@ -95,6 +99,8 @@ def public_view(state: AppState, stream_id: str) -> dict:
         "next_number": state.next_number,
         "counter_count": counter_count,
         "waiting_count": waiting_count,
-        "estimated_wait_seconds": _wait_estimate(state, waiting_count, counter_count),
+        "staffed_counter_count": staffed_count,
+        "typical_service_seconds": typical_seconds,
+        "estimated_wait_seconds": queue_wait,
         "sound_mode": state.settings.sound_mode.value,
     }

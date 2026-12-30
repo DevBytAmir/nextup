@@ -37,6 +37,8 @@ def test_public_view_excludes_settings_and_pins():
         "day": 0,
         "call_sequences": {},
         "waiting_count": 1,
+        "staffed_counter_count": 0,
+        "typical_service_seconds": None,
         "estimated_wait_seconds": None,
         "sound_mode": "off",
     }
@@ -61,9 +63,11 @@ def test_wait_estimate_uses_median_of_latest_twenty_samples_and_counter_count():
     tickets.extend(Ticket(number=i, order=i) for i in range(42, 45))
     state = AppState(tickets=tickets)
 
-    view = public_view(state, "test-stream")
+    view = public_view(state, "test-stream", {1})
+    assert view["staffed_counter_count"] == 1
+    assert view["typical_service_seconds"] == 60
     assert view["waiting_count"] == 3
-    assert view["estimated_wait_seconds"] == 90
+    assert view["estimated_wait_seconds"] == 180
     assert "called_at" not in view["tickets"][0]
     assert "served_at" not in view["tickets"][0]
 

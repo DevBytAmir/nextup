@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Start a new day on the admin page clears the queue and starts numbering again from 1.
 - Call again on the counter page repeats the current number on the TV.
 - The number page and the TV show how many people are waiting and an estimated wait based on recent service times.
+- The estimated wait counts only staffed counters, and the number page shows the estimate for the number just issued.
 
 ### Fixed
 

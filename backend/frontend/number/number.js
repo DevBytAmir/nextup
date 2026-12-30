@@ -45,7 +45,7 @@ function initNumberPage() {
     syncDay(state.day, state.stream_id);
     latestState = state;
     if (!issued.length) return;
-    renderWaitInfo(state);
+    renderWaitInfo(state, issued[0]);
     waitInfo.hidden = false;
   }
 

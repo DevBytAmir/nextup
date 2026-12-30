@@ -118,7 +118,9 @@ async def _persist_and_broadcast(
     app_state.queue_state = state
     for counter in invalidate_counters:
         app_state.sessions.invalidate_counter(counter)
-    app_state.manager.broadcast(public_view(state, app_state.stream_id))
+    app_state.manager.broadcast(
+        public_view(state, app_state.stream_id, app_state.sessions.staffed_counters())
+    )
     if cancellation is not None:
         raise cancellation
 
@@ -126,7 +128,9 @@ async def _persist_and_broadcast(
 @router.get("/state")
 async def get_state(request: Request) -> dict:
     app_state = request.app.state
-    return public_view(app_state.queue_state, app_state.stream_id)
+    return public_view(
+        app_state.queue_state, app_state.stream_id, app_state.sessions.staffed_counters()
+    )
 
 
 class IssueRequest(BaseModel):

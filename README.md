@@ -39,17 +39,21 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 
 | Page | URL | Who uses it |
 | --- | --- | --- |
-| Issue number | `/number` | The person at the door, with the numbering PIN. Shows wait information after issuing a number. |
+| Issue number | `/number` | The person at the door, with the numbering PIN. Shows an estimate for the latest ticket issued. |
 | Counter | `/counter` | Staff at each counter, with that counter's PIN. Call the next ticket or repeat the current call. |
 | Admin | `/admin` | Whoever runs the queue, with the admin PIN. Use this page to start a new day. |
-| TV | `/tv` | Everyone waiting. Shows current calls and wait information. Public and read-only. |
+| TV | `/tv` | Everyone waiting. Shows current calls and a queue-wide wait estimate. Public and read-only. |
 
 Counter pages use the latest queue snapshot to show the active ticket. When a WebSocket
 update is missed, the page can also fetch the current queue after an action.
 
-The estimate uses the median time from call to completion among the last 20 served tickets,
-multiplied by the number waiting and divided by the number of configured counters. It appears
-once at least three of those tickets have valid timings. It describes the queue as a whole.
+Estimates use the median service time from the last 20 served tickets. They appear when at least
+three of those tickets have valid timings and a counter is staffed. A counter counts once while
+it has a valid counter session. The screens pick up staffing changes on their next refresh.
+
+The TV uses the total number waiting. The number page uses the latest ticket's position in the
+waiting line, so new tickets behind it do not increase its estimate. Each estimate multiplies
+the median by the relevant count and divides by the number of staffed counters.
 
 ## Run it
 

@@ -54,7 +54,12 @@ def create_app(data_path: Path) -> FastAPI:
     async def ws_endpoint(websocket: WebSocket) -> None:
         state = websocket.app.state
         manager: ConnectionManager = state.manager
-        await manager.serve(websocket, lambda: public_view(state.queue_state, state.stream_id))
+        await manager.serve(
+            websocket,
+            lambda: public_view(
+                state.queue_state, state.stream_id, state.sessions.staffed_counters()
+            ),
+        )
 
     app.mount("/frontend", StaticFiles(directory=FRONTEND_DIR), name="frontend")
 

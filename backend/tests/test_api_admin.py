@@ -507,9 +507,9 @@ def test_new_day_persists_and_broadcasts_without_revoking_sessions(client, data_
 
 def test_new_day_rejects_missing_and_non_admin_sessions(client):
     _issue_ticket(client)
-    before = client.get("/api/state").json()
     number = _auth_headers(_login(client, "number", "1111"))
     counter = _auth_headers(_login(client, "counter", "2222", counter=1))
+    before = client.get("/api/state").json()
 
     for headers in ({}, number, counter):
         assert client.post("/api/admin/new-day", headers=headers).status_code == 401

@@ -134,6 +134,17 @@ class SessionStore:
         entry = self._get(token, monotonic())
         return entry.counter if entry else None
 
+    def staffed_counters(self) -> set[int]:
+        now = monotonic()
+        self._prune(now)
+        return {
+            entry.counter
+            for entry in self._tokens.values()
+            if entry.page == "counter"
+            and entry.counter is not None
+            and not self._expired(entry, now)
+        }
+
     def invalidate_counter(self, counter: int) -> None:
         """Drop every counter session bound to this counter number."""
         for token, entry in list(self._tokens.items()):

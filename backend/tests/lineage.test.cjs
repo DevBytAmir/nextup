@@ -137,3 +137,21 @@ test("the number page clears old tickets and ignores a delayed issue response af
   assert.equal(elements.get("last-issued").textContent, "");
   assert.equal(elements.get("wait-info").hidden, true);
 });
+
+
+test("a personal estimate uses queue order and ignores arrivals behind the ticket", () => {
+  const context = vm.createContext({});
+  vm.runInContext(loadScript("shared/wait-info.js"), context);
+  const waiting = (number, order) => ({ number, order, status: "waiting" });
+  const view = {
+    typical_service_seconds: 60,
+    staffed_counter_count: 2,
+    tickets: [waiting(2, 3), waiting(3, 1), waiting(4, 5)],
+  };
+  const personal = (state) => vm.runInContext(`personalWaitSeconds(${JSON.stringify(state)}, 2)`, context);
+  assert.equal(personal(view), 60);
+  assert.equal(personal({ ...view, tickets: [...view.tickets, waiting(5, 6)] }), 60);
+  assert.equal(personal({ ...view, staffed_counter_count: 1 }), 120);
+  assert.equal(personal({ ...view, staffed_counter_count: 0 }), null);
+  assert.equal(personal({ ...view, tickets: [waiting(3, 1)] }), null);
+});

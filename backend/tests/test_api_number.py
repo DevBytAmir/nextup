@@ -12,8 +12,8 @@ from backend.app import queue_logic, routes, store
 from backend.app.store import load_state, save_state
 
 
-def _login(client, page, pin):
-    res = client.post("/api/login", json={"page": page, "pin": pin})
+def _login(client, page, pin, counter=None):
+    res = client.post("/api/login", json={"page": page, "pin": pin, "counter": counter})
     return res.json()["token"]
 
 
@@ -30,6 +30,8 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "day": 0,
         "call_sequences": {},
         "waiting_count": 0,
+        "staffed_counter_count": 0,
+        "typical_service_seconds": None,
         "estimated_wait_seconds": None,
         "sound_mode": "off",
     }
@@ -132,7 +134,9 @@ def test_wait_info_is_saved_and_broadcast_after_enough_completions(client, data_
         update = ws.receive_json()
 
     assert update["waiting_count"] == 2
-    assert update["estimated_wait_seconds"] == 60
+    assert update["staffed_counter_count"] == 1
+    assert update["typical_service_seconds"] == 60
+    assert update["estimated_wait_seconds"] == 120
     assert update == client.get("/api/state").json()
     saved = load_state(data_path)
     assert saved.tickets[2].called_at == 300
@@ -275,3 +279,24 @@ async def test_concurrent_issue_retries_create_a_single_ticket(client, app):
         assert [result.status_code for result in results] == [200, 200, 200]
         assert [result.json()["number"] for result in results] == [1, 1, 1]
         assert (await api.get("/api/state")).json()["revision"] == initial["revision"] + 1
+
+
+def test_staffing_counts_live_counter_sessions_once_and_does_not_touch_them(client, monkeypatch):
+    from backend.app import auth
+
+    now = 100.0
+    monkeypatch.setattr(auth, "monotonic", lambda: now)
+    first = {"Authorization": f"Bearer {_login(client, 'counter', '2222', counter=1)}"}
+    _login(client, "counter", "2222", counter=1)
+    _login(client, "counter", "3333", counter=2)
+    _login(client, "number", "1111")
+
+    assert client.get("/api/state").json()["staffed_counter_count"] == 2
+    client.post("/api/logout", headers=first).raise_for_status()
+    assert client.get("/api/state").json()["staffed_counter_count"] == 2
+    now += 1799
+    assert client.get("/api/state").json()["staffed_counter_count"] == 2
+    now += 1
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["staffed_counter_count"] == 0
+    assert client.get("/api/state").json()["estimated_wait_seconds"] is None

@@ -7,18 +7,66 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      NEXTUP_REQUIRE_WHEEL_TEST: "1"
+      NEXTUP_REQUIRE_BROWSER_TEST: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: pip install -e .[dev]
+      - run: python -m playwright install --with-deps chromium
       - run: ruff check backend
       - run: ruff format --check backend
       - run: pytest backend/tests -v
+      - run: node --test tests/frontend/*.test.cjs
 
-  docker:
+  container-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t nextup .
+      - name: Check startup and volume persistence
+        run: |
+          set -eu
+          docker volume create nextup-smoke-data
+          start() {
+            docker run -d --name nextup-smoke               -p 127.0.0.1:8000:8000               -e NEXTUP_NUMBER_PIN=01234567               --mount type=volume,source=nextup-smoke-data,target=/app/data               nextup
+            curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors               http://127.0.0.1:8000/api/health
+            curl --fail --silent --show-error http://127.0.0.1:8000/tv | grep 'Queue TV'
+          }
+          start
+          python3 - <<'PY'
+          import json
+          from urllib.request import Request, urlopen
+
+          def post(path, data, headers=None):
+              request = Request(
+                  f"http://127.0.0.1:8000/api/{path}",
+                  json.dumps(data).encode(),
+                  {"Content-Type": "application/json", **(headers or {})},
+              )
+              with urlopen(request, timeout=5) as response:
+                  return json.load(response)
+
+          login = post("login", {"page": "number", "pin": "01234567"})
+          ticket = post("number/issue", {}, {"Authorization": f"Bearer {login['token']}"})
+          assert ticket["number"] == 1, ticket
+          PY
+          docker stop nextup-smoke
+          docker rm nextup-smoke
+          start
+          curl --fail --silent --show-error http://127.0.0.1:8000/api/state |
+            python3 -c 'import json, sys; state = json.load(sys.stdin); assert state["next_number"] == 2 and state["tickets"][0]["number"] == 1'
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs nextup-smoke
+      - name: Remove smoke resources
+        if: always()
+        run: |
+          docker rm -f nextup-smoke || true
+          docker volume rm nextup-smoke-data || true

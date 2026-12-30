@@ -179,7 +179,11 @@ has changed, the server returns HTTP 409. Refresh the queue before trying again.
 ./.venv/bin/pytest
 ```
 
-To run the frontend snapshot tests, use `node --test backend/tests/*.test.cjs`.
+Run the frontend tests with `node --test tests/frontend/*.test.cjs`. To run the
+browser smoke test locally, install Chromium with
+`./.venv/bin/python -m playwright install chromium`, then run
+`./.venv/bin/pytest backend/tests/test_browser.py`. Pytest skips the browser test
+if Playwright or Chromium is unavailable.
 
 The backend is FastAPI, and the pages are plain HTML, CSS and JavaScript with no build step. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 

@@ -49,10 +49,14 @@ def test_wheel_runs_away_from_the_checkout(tmp_path):
         timeout=60,
     )
     output = built.stdout + built.stderr
-    if built.returncode and (
-        "Cannot import 'setuptools.build_meta'" in output
-        or "No module named pip" in output
-        or "invalid command 'bdist_wheel'" in output
+    if (
+        not os.getenv("NEXTUP_REQUIRE_WHEEL_TEST")
+        and built.returncode
+        and (
+            "Cannot import 'setuptools.build_meta'" in output
+            or "No module named pip" in output
+            or "invalid command 'bdist_wheel'" in output
+        )
     ):
         pytest.skip("the local Python environment cannot build a wheel offline")
     assert built.returncode == 0, output

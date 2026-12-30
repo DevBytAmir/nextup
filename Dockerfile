@@ -9,7 +9,7 @@ COPY backend/ backend/
 RUN pip install --no-cache-dir . \
     && groupadd --system nextup \
     && useradd --system --gid nextup nextup \
-    && install -d -o nextup -g nextup data
+    && install -d -m 0700 -o nextup -g nextup data
 
 COPY frontend/ frontend/
 COPY --chown=nextup:nextup data/.gitkeep data/.gitkeep

@@ -6,6 +6,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from pydantic import ValidationError
 
@@ -52,6 +53,9 @@ def _save_initialized_state(path: Path, state: AppState) -> AppState:
 def load_state(path: Path) -> AppState:
     if not path.exists():
         return _save_initialized_state(path, default_state())
+    if os.name == "posix":
+        path.parent.chmod(0o700)
+        path.chmod(0o600)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         state = AppState.model_validate(data)
@@ -73,14 +77,29 @@ def load_state(path: Path) -> AppState:
 
 
 def save_state(path: Path, state: AppState) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(f"{path.suffix}.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        path.parent.chmod(0o700)
     saved = state.model_copy(update={"revision": state.revision + 1})
-    with tmp_path.open("w", encoding="utf-8") as tmp_file:
-        tmp_file.write(saved.model_dump_json(indent=2))
-        tmp_file.flush()
-        os.fsync(tmp_file.fileno())
-    os.replace(tmp_path, path)
+    tmp_file = NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    )
+    tmp_path = Path(tmp_file.name)
+    try:
+        with tmp_file:
+            if os.name == "posix":
+                os.fchmod(tmp_file.fileno(), 0o600)
+            tmp_file.write(saved.model_dump_json(indent=2))
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
     state.revision = saved.revision
     if os.name == "nt":
         return

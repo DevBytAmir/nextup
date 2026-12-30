@@ -80,9 +80,14 @@ state file out. Edit the two PIN fields, then copy it back into the volume.
 
 ```sh
 docker compose stop
-docker compose run --rm --no-deps -T nextup cat /app/data/state.json > state.json
-# Edit numbering_pin and admin_pin in state.json before running the next command.
-docker compose run --rm --no-deps -T nextup sh -c 'cat > /app/data/state.json.tmp && mv /app/data/state.json.tmp /app/data/state.json' < state.json
+state_copy=$(mktemp)
+docker compose run --rm --no-deps -T nextup cat /app/data/state.json > "$state_copy"
+# Edit numbering_pin and admin_pin in the file at "$state_copy".
+docker compose run --rm --no-deps -T nextup sh -c '
+  temp=$(mktemp /app/data/state.XXXXXX) &&
+  cat > "$temp" &&
+  mv "$temp" /app/data/state.json
+' < "$state_copy"
 docker compose up -d
 ```
 
@@ -105,6 +110,9 @@ Existing state files keep their PINs even if you change the environment variable
 If the server cannot read the file as valid state, it logs the reason and the archive
 path, then starts an empty queue. It uses any configured PINs and logs new random
 PINs for the roles without configured values.
+
+On POSIX systems, only the account running nextup can access the data directory
+and read or write its state files. Use that account to edit or back up the state.
 
 Five wrong PIN attempts within one minute pause login for 30 seconds for that client
 address and page. Other addresses and pages can still log in.

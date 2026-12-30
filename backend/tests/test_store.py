@@ -1,8 +1,10 @@
 import json
+import os
+import stat
 
 import pytest
 
-from backend.app import models
+from backend.app import models, store
 from backend.app.models import AppState, Ticket
 from backend.app.store import default_state, load_state, save_state
 
@@ -195,3 +197,48 @@ def test_recovery_uses_configured_pins_for_state_with_invalid_utf8(tmp_path, mon
     assert recovered.settings.admin_pin == "420201"
     assert recovered.settings.numbering_pin == "420202"
     assert recovered.settings.counter_pins == ["420203"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX file modes")
+def test_state_and_temporary_files_are_owner_only(tmp_path, monkeypatch):
+    path = tmp_path / "data" / "state.json"
+    real_replace = os.replace
+    temporary_modes = []
+
+    def check_temp_mode(source, destination):
+        temporary_modes.append(stat.S_IMODE(source.stat().st_mode))
+        real_replace(source, destination)
+
+    monkeypatch.setattr(store.os, "replace", check_temp_mode)
+
+    state = load_state(path)
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    path.parent.chmod(0o755)
+    path.chmod(0o644)
+    save_state(path, state)
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert temporary_modes == [0o600, 0o600]
+    assert list(path.parent.iterdir()) == [path]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX file modes")
+def test_existing_state_and_corrupt_archives_are_owner_only(tmp_path):
+    path = tmp_path / "data" / "state.json"
+    state = load_state(path)
+    path.parent.chmod(0o755)
+    path.chmod(0o644)
+
+    assert load_state(path) == state
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    path.chmod(0o644)
+    path.write_text("malformed", encoding="utf-8")
+    load_state(path)
+
+    (backup,) = path.parent.glob("state.json.corrupt-*")
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600

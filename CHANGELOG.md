@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
 ### Fixed
 
 - A WebSocket that closed while the server was still cleaning up after it could end with a stray cancellation error, about once in a thousand connections, which made two tests fail now and then. Each connection now runs its send and receive tasks in one task group.
@@ -117,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A requeued ticket gets its own place in line, removed counters leave no stale tickets, and counter pages follow counter changes live.
 - A corrupt state file is set aside and the app starts fresh, and failed saves are reported.
 
-[Unreleased]: https://github.com/DevBytAmir/nextup/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/DevBytAmir/nextup/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/DevBytAmir/nextup/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/DevBytAmir/nextup/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DevBytAmir/nextup/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DevBytAmir/nextup/releases/tag/v1.0.0

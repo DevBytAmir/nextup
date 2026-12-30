@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 from contextlib import suppress
 
+import anyio
 from fastapi import WebSocket
 
 SOCKET_TIMEOUT = 2
@@ -18,7 +19,7 @@ class ConnectionManager:
         if self._limit < 1:
             raise ValueError("NEXTUP_MAX_WEBSOCKETS must be a positive integer")
         self._slots_used = 0
-        self._connections: dict[WebSocket, tuple[asyncio.Queue[str], asyncio.Task[None]]] = {}
+        self._connections: dict[WebSocket, tuple[asyncio.Queue[str], anyio.CancelScope]] = {}
 
     async def serve(self, websocket: WebSocket, snapshot: Callable[[], dict]) -> None:
         if self._slots_used >= self._limit:
@@ -34,18 +35,32 @@ class ConnectionManager:
         await websocket.accept()
         pending: asyncio.Queue[str] = asyncio.Queue(maxsize=QUEUE_LIMIT)
         pending.put_nowait(json.dumps(snapshot()))
-        sender = asyncio.create_task(self._send(websocket, pending))
-        receiver = asyncio.create_task(self._receive(websocket))
-        self._connections[websocket] = (pending, sender)
+        disconnected = False
+
+        # A task group, not bare asyncio tasks, so a cancellation from the server
+        # (or a test client closing the socket) is handed back to its own scope.
         try:
-            done, _ = await asyncio.wait((sender, receiver), return_when=asyncio.FIRST_COMPLETED)
+            async with anyio.create_task_group() as tasks:
+
+                async def receive() -> None:
+                    nonlocal disconnected
+                    with suppress(Exception):
+                        await self._receive(websocket)
+                    disconnected = True
+                    tasks.cancel_scope.cancel()
+
+                async def send() -> None:
+                    with suppress(Exception):
+                        await self._send(websocket, pending)
+                    tasks.cancel_scope.cancel()
+
+                self._connections[websocket] = (pending, tasks.cancel_scope)
+                tasks.start_soon(receive)
+                tasks.start_soon(send)
         finally:
             self._connections.pop(websocket, None)
-            sender.cancel()
-            receiver.cancel()
-            await asyncio.gather(sender, receiver, return_exceptions=True)
 
-        if receiver not in done:
+        if not disconnected:
             with suppress(Exception):
                 async with asyncio.timeout(SOCKET_TIMEOUT):
                     await websocket.close(code=1013)
@@ -54,12 +69,12 @@ class ConnectionManager:
         if not self._connections:
             return
         payload = json.dumps(message)
-        for websocket, (pending, sender) in tuple(self._connections.items()):
+        for websocket, (pending, tasks) in tuple(self._connections.items()):
             try:
                 pending.put_nowait(payload)
             except asyncio.QueueFull:
                 del self._connections[websocket]
-                sender.cancel()
+                tasks.cancel()
 
     async def _send(self, websocket: WebSocket, pending: asyncio.Queue[str]) -> None:
         while True:

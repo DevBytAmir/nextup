@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A WebSocket that closed while the server was still cleaning up after it could end with a stray cancellation error, about once in a thousand connections, which made two tests fail now and then. Each connection now runs its send and receive tasks in one task group.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

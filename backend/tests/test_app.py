@@ -43,6 +43,15 @@ def test_app_loads_existing_state_from_disk(data_path, app):
     assert reloaded.state.queue_state.next_number == 6
 
 
+def test_closing_many_sockets_never_leaks_a_cancellation(client, app):
+    # Closing used to fail about once in a thousand connections with CancelledError.
+    for _ in range(1000):
+        with client.websocket_connect("/ws") as ws:
+            ws.receive_json()
+
+    assert not app.state.manager._connections
+
+
 def test_restored_backup_gets_new_stream_even_with_the_same_lineage(client, data_path):
     from fastapi.testclient import TestClient
 

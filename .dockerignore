@@ -5,8 +5,6 @@
 !backend/
 !backend/**
 backend/tests/
-!frontend/
-!frontend/**
 !data/
 !data/.gitkeep
 **/__pycache__/

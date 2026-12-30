@@ -3,7 +3,7 @@ const { readFileSync } = require("node:fs");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
-const loadScript = (path) => readFileSync(`frontend/${path}`, "utf8");
+const loadScript = (path) => readFileSync(`backend/frontend/${path}`, "utf8");
 
 function display() {
   const elements = new Map();

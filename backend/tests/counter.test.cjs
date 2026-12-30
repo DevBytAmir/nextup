@@ -3,8 +3,8 @@ const { readFileSync } = require("node:fs");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
-const wsScript = readFileSync("frontend/shared/ws.js", "utf8");
-const script = readFileSync("frontend/counter/counter.js", "utf8")
+const wsScript = readFileSync("backend/frontend/shared/ws.js", "utf8");
+const script = readFileSync("backend/frontend/counter/counter.js", "utf8")
   .replace("initCounterFlow();", "");
 
 function snapshot(revision, number) {

@@ -11,7 +11,6 @@ RUN pip install --no-cache-dir . \
     && useradd --system --gid nextup nextup \
     && install -d -m 0700 -o nextup -g nextup data
 
-COPY frontend/ frontend/
 COPY --chown=nextup:nextup data/.gitkeep data/.gitkeep
 
 USER nextup

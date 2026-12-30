@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,9 +17,8 @@ from .routes import login, router
 from .store import load_state
 from .ws_manager import ConnectionManager
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-DEFAULT_DATA_PATH = BASE_DIR / "data" / "state.json"
-FRONTEND_DIR = BASE_DIR / "frontend"
+DEFAULT_DATA_PATH = Path(os.getenv("NEXTUP_DATA_DIR", "data")).resolve() / "state.json"
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def create_app(data_path: Path) -> FastAPI:

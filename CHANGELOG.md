@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A slow display no longer delays saves or updates to the other screens. It reconnects instead.
 - A late response on the counter page no longer replaces newer queue information.
 - Open displays pick up a restored queue, and the TV follows calls from the restored state.
+- An installed wheel serves the pages from any folder, and NEXTUP_DATA_DIR sets where the queue is stored.
 
 ### Security
 

@@ -65,6 +65,10 @@ python -m venv .venv
 
 Open `http://<this-computer>:8000/tv` on the TV and the other pages on the staff devices.
 
+You can also install a built wheel and run the same Uvicorn command from any
+directory. The frontend is included. State lives in `./data` under the current
+working directory by default. Set `NEXTUP_DATA_DIR` to use a different directory.
+
 ### Run with Docker
 
 With Docker and the Compose plugin installed, run this from the project directory:

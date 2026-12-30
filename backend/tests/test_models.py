@@ -33,9 +33,55 @@ def test_public_view_excludes_settings_and_pins():
         "revision": 0,
         "day": 0,
         "call_sequences": {},
+        "waiting_count": 1,
+        "estimated_wait_seconds": None,
         "sound_mode": "off",
     }
     assert "settings" not in view
     serialized = str(view)
     assert "1111" not in serialized
     assert "9999" not in serialized
+
+
+def test_wait_estimate_uses_median_of_latest_twenty_samples_and_counter_count():
+    tickets = [
+        Ticket(
+            number=i,
+            order=i,
+            status=TicketStatus.SERVED,
+            touched_at=i,
+            called_at=10,
+            served_at=10 + (500 if i <= 21 else 60),
+        )
+        for i in range(1, 42)
+    ]
+    tickets.extend(Ticket(number=i, order=i) for i in range(42, 45))
+    state = AppState(tickets=tickets)
+
+    view = public_view(state)
+    assert view["waiting_count"] == 3
+    assert view["estimated_wait_seconds"] == 90
+    assert "called_at" not in view["tickets"][0]
+    assert "served_at" not in view["tickets"][0]
+
+
+def test_legacy_tickets_load_without_timestamps_and_do_not_produce_an_estimate(tmp_path):
+    from backend.app.store import load_state
+
+    path = tmp_path / "state.json"
+    path.write_text(
+        '{"next_number": 5, "tickets": ['
+        '{"number": 1, "order": 1, "status": "served"},'
+        '{"number": 2, "order": 2, "status": "served"},'
+        '{"number": 3, "order": 3, "status": "served"},'
+        '{"number": 4, "order": 4}]}',
+        encoding="utf-8",
+    )
+    state = load_state(path)
+
+    assert state.next_number == 5
+    assert len(state.tickets) == 4
+    assert state.tickets[0].called_at is None
+    assert state.tickets[0].served_at is None
+    assert public_view(state)["waiting_count"] == 1
+    assert public_view(state)["estimated_wait_seconds"] is None

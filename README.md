@@ -31,6 +31,7 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 - **Full control from the admin page.** Skip, requeue, reorder or delete tickets, issue numbers in bulk, and change the number of counters while the queue is running.
 - **Start a new day.** Clear all tickets and start again at number 1 with the same PINs and settings.
 - **Announcements on the TV.** A beep, or a spoken "Number 12, please go to counter 2", when a number is called. Staff can repeat the current call with Call again.
+- **Wait information.** The number page and TV show how many people are waiting and an estimated wait when enough tickets have been served.
 - **No database.** The queue lives in `data/state.json`, written atomically after every change, and a corrupt file is set aside instead of stopping the app.
 - **Docker support.** Run the app with Docker Compose and keep the queue in a named volume.
 
@@ -38,10 +39,14 @@ nextup runs one shared line for a walk-up service desk. A screen at the door han
 
 | Page | URL | Who uses it |
 | --- | --- | --- |
-| Issue number | `/number` | The person at the door, with the numbering PIN |
+| Issue number | `/number` | The person at the door, with the numbering PIN. Shows wait information after issuing a number. |
 | Counter | `/counter` | Staff at each counter, with that counter's PIN. Call the next ticket or repeat the current call. |
 | Admin | `/admin` | Whoever runs the queue, with the admin PIN. Use this page to start a new day. |
-| TV | `/tv` | Everyone waiting. Public and read-only |
+| TV | `/tv` | Everyone waiting. Shows current calls and wait information. Public and read-only. |
+
+The estimate uses the median time from call to completion among the last 20 served tickets,
+multiplied by the number waiting and divided by the number of configured counters. It appears
+once at least three of those tickets have valid timings. It describes the queue as a whole.
 
 ## Run it
 

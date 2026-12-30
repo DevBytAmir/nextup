@@ -4,7 +4,7 @@ from threading import Event
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from backend.app import routes
+from backend.app import queue_logic, routes
 from backend.app.store import load_state, save_state
 
 
@@ -23,6 +23,8 @@ def test_get_state_requires_no_auth_and_starts_empty(client):
         "revision": 1,
         "day": 0,
         "call_sequences": {},
+        "waiting_count": 0,
+        "estimated_wait_seconds": None,
         "sound_mode": "off",
     }
 
@@ -99,3 +101,33 @@ async def test_cancelled_issue_holds_lock_until_save_finishes(client, app, data_
                 await asyncio.gather(second, return_exceptions=True)
 
     assert [ticket.number for ticket in load_state(data_path).tickets] == [1, 2]
+
+
+def test_wait_info_is_saved_and_broadcast_after_enough_completions(client, data_path, monkeypatch):
+    number = {"Authorization": f"Bearer {_login(client, 'number', '1111')}"}
+    login = client.post("/api/login", json={"page": "counter", "counter": 1, "pin": "2222"})
+    counter = {"Authorization": f"Bearer {login.json()['token']}"}
+    now = iter((100, 140, 200, 260, 300, 380))
+    monkeypatch.setattr(queue_logic, "time", lambda: next(now))
+
+    for _ in range(5):
+        assert client.post("/api/number/issue", headers=number).status_code == 200
+
+    for _ in range(2):
+        assert client.post("/api/counter/call-next", headers=counter).status_code == 200
+        assert client.post("/api/counter/done", headers=counter).status_code == 200
+
+    assert client.post("/api/counter/call-next", headers=counter).status_code == 200
+    with client.websocket_connect("/ws") as ws:
+        initial = ws.receive_json()
+        assert initial["waiting_count"] == 2
+        assert initial["estimated_wait_seconds"] is None
+        assert client.post("/api/counter/done", headers=counter).status_code == 200
+        update = ws.receive_json()
+
+    assert update["waiting_count"] == 2
+    assert update["estimated_wait_seconds"] == 60
+    assert update == client.get("/api/state").json()
+    saved = load_state(data_path)
+    assert saved.tickets[2].called_at == 300
+    assert saved.tickets[2].served_at == 380

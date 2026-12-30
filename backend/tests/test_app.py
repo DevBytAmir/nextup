@@ -14,6 +14,8 @@ def test_ws_sends_public_view_on_connect(client):
         "revision": 1,
         "day": 0,
         "call_sequences": {},
+        "waiting_count": 0,
+        "estimated_wait_seconds": None,
         "sound_mode": "off",
     }
 

@@ -14,7 +14,7 @@ from .auth import (
     require_counter,
     require_page,
 )
-from .models import AppState, SoundMode, TicketStatus, public_view
+from .models import AppState, SoundMode, TicketStatus, public_view, ticket_view
 from .queue_logic import (
     call_again,
     call_next,
@@ -103,7 +103,7 @@ async def issue(request: Request) -> dict:
         state = request.app.state.queue_state.model_copy(deep=True)
         ticket = issue_number(state)
         await _persist_and_broadcast(request, state)
-    return {**ticket.model_dump(mode="json"), "day": state.day}
+    return {**ticket_view(ticket), "day": state.day}
 
 
 class TicketNumberRequest(BaseModel):
@@ -146,7 +146,7 @@ async def skip_route(payload: TicketNumberRequest, request: Request) -> dict:
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="cannot skip ticket")
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)
 
 
 @router.post("/admin/requeue", dependencies=[Depends(require_page("admin"))])
@@ -160,7 +160,7 @@ async def requeue_route(payload: TicketNumberRequest, request: Request) -> dict:
                 status_code=status.HTTP_404_NOT_FOUND, detail="cannot requeue ticket"
             )
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)
 
 
 @router.post("/admin/delete", dependencies=[Depends(require_page("admin"))])
@@ -199,7 +199,7 @@ async def issue_bulk_route(payload: BulkIssueRequest, request: Request) -> dict:
         state = request.app.state.queue_state.model_copy(deep=True)
         tickets = issue_numbers(state, payload.count)
         await _persist_and_broadcast(request, state)
-    return {"tickets": [t.model_dump(mode="json") for t in tickets]}
+    return {"tickets": [ticket_view(t) for t in tickets]}
 
 
 @router.post("/admin/counters", dependencies=[Depends(require_page("admin"))])
@@ -296,7 +296,7 @@ async def call_next_route(request: Request) -> dict:
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="no one waiting")
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)
 
 
 @router.post("/counter/call-again", dependencies=[Depends(require_counter)])
@@ -310,7 +310,7 @@ async def call_again_route(request: Request) -> dict:
                 status_code=status.HTTP_404_NOT_FOUND, detail="no active ticket for this counter"
             )
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)
 
 
 class DoneCurrentRequest(BaseModel):
@@ -338,7 +338,7 @@ async def done_route(
                 status_code=status.HTTP_404_NOT_FOUND, detail="no active ticket for this counter"
             )
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)
 
 
 @router.post("/counter/recall-previous", dependencies=[Depends(require_counter)])
@@ -350,4 +350,4 @@ async def recall_previous_route(request: Request) -> dict:
         if ticket is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="nothing to recall")
         await _persist_and_broadcast(request, state)
-    return ticket.model_dump(mode="json")
+    return ticket_view(ticket)

@@ -18,7 +18,8 @@ function initTvPage() {
         <h1>Now Serving</h1>
       </div>
       <div class="counters" id="counters"></div>
-      <div id="waiting-count">Waiting <span class="led-number">0</span></div>
+      <div id="waiting-count">Waiting <span id="waiting-value" class="led-number">0</span></div>
+      <p id="estimated-wait" hidden></p>
       <p id="tv-status" class="tv-status hidden"></p>
       <div class="recent">
         <h2>Recently Called</h2>
@@ -147,9 +148,7 @@ function render(state) {
   previousCallSequences = state.call_sequences;
   hasRenderedOnce = true;
 
-  const waitingCount = state.tickets.filter((t) => t.status === "waiting").length;
-  document.getElementById("waiting-count").innerHTML =
-    `Waiting <span class="led-number">${waitingCount}</span>`;
+  renderWaitInfo(state);
 
   const recent = state.tickets
     .filter((t) => t.status === "called" || t.status === "served")

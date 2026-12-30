@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from time import time
+
 from .models import AppState, Ticket, TicketStatus
 
 
@@ -53,24 +55,30 @@ def call_again(state: AppState, counter: int) -> Ticket | None:
     return ticket
 
 
+def _call_ticket(state: AppState, ticket: Ticket, counter: int) -> Ticket:
+    ticket.status = TicketStatus.CALLED
+    ticket.counter = counter
+    ticket.called_at = time()
+    ticket.served_at = None
+    _touch(state, ticket)
+    state.call_sequences[counter] = ticket.touched_at
+    return ticket
+
+
 def call_next(state: AppState, counter: int) -> Ticket | None:
     if has_active_ticket(state, counter):
         return None
     waiting = [t for t in state.tickets if t.status == TicketStatus.WAITING]
     if not waiting:
         return None
-    ticket = min(waiting, key=lambda t: t.order)
-    ticket.status = TicketStatus.CALLED
-    ticket.counter = counter
-    _touch(state, ticket)
-    state.call_sequences[counter] = ticket.touched_at
-    return ticket
+    return _call_ticket(state, min(waiting, key=lambda t: t.order), counter)
 
 
 def mark_done(state: AppState, counter: int) -> Ticket | None:
     for ticket in state.tickets:
         if ticket.status == TicketStatus.CALLED and ticket.counter == counter:
             ticket.status = TicketStatus.SERVED
+            ticket.served_at = time()
             _touch(state, ticket)
             return ticket
     return None
@@ -94,6 +102,8 @@ def requeue_ticket(state: AppState, number: int) -> Ticket | None:
         return None
     ticket.status = TicketStatus.WAITING
     ticket.counter = None
+    ticket.called_at = None
+    ticket.served_at = None
     ticket.order = state.next_order
     state.next_order += 1
     _touch(state, ticket)
@@ -111,11 +121,7 @@ def recall_previous(state: AppState, counter: int) -> Ticket | None:
     ]
     if not candidates:
         return None
-    ticket = max(candidates, key=lambda t: t.touched_at)
-    ticket.status = TicketStatus.CALLED
-    _touch(state, ticket)
-    state.call_sequences[counter] = ticket.touched_at
-    return ticket
+    return _call_ticket(state, max(candidates, key=lambda t: t.touched_at), counter)
 
 
 def delete_ticket(state: AppState, number: int) -> bool:

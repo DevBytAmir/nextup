@@ -7,7 +7,11 @@ function initNumberPage() {
       <span class="eyebrow">Now Issuing</span>
       <h1>Issue Number</h1>
       <button id="issue-btn" class="btn-primary">Take a Number</button>
-      <div id="last-issued"></div>
+      <div id="last-issued" role="status"></div>
+      <div id="wait-info" hidden>
+        <div id="waiting-count">Waiting <span id="waiting-value" class="led-number"></span></div>
+        <p id="estimated-wait" hidden></p>
+      </div>
       <ul id="recent-list"></ul>
       <button id="logout-btn" class="link-btn">Log out</button>
       <p id="logout-message" class="error" role="alert"></p>
@@ -15,7 +19,9 @@ function initNumberPage() {
   `;
   const recentList = document.getElementById("recent-list");
   const lastIssued = document.getElementById("last-issued");
+  const waitInfo = document.getElementById("wait-info");
   const issued = [];
+  let latestState;
   let day = -1;
 
   function syncDay(nextDay) {
@@ -24,9 +30,19 @@ function initNumberPage() {
     issued.length = 0;
     lastIssued.textContent = "";
     recentList.textContent = "";
+    waitInfo.hidden = true;
   }
 
-  const ws = connectWs((state) => syncDay(state.day), { pollInterval: 15000 });
+  function syncFromState(state) {
+    if (state.day < day || state.revision < (latestState?.revision ?? 0)) return;
+    syncDay(state.day);
+    latestState = state;
+    if (!issued.length) return;
+    renderWaitInfo(state);
+    waitInfo.hidden = false;
+  }
+
+  const ws = connectWs(syncFromState, { pollInterval: 15000 });
 
   document.getElementById("logout-btn").addEventListener("click", async () => {
     if (await logout("number")) {
@@ -47,5 +63,13 @@ function initNumberPage() {
     issued.length = Math.min(issued.length, 5);
     lastIssued.innerHTML = `Last issued <span class="led-number">#${ticket.number}</span>`;
     recentList.innerHTML = issued.map((n) => `<li>#${n}</li>`).join("");
+    if (latestState?.day === day && latestState.next_number > ticket.number) {
+      syncFromState(latestState);
+    } else {
+      const state = await apiGet("/api/state")
+        .then((response) => (response.ok ? response.json() : null))
+        .catch(() => null);
+      if (state) syncFromState(state);
+    }
   });
 }

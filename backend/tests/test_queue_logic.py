@@ -1,3 +1,4 @@
+from backend.app import queue_logic
 from backend.app.models import AppState, TicketStatus
 from backend.app.queue_logic import (
     call_again,
@@ -345,3 +346,24 @@ def test_call_again_changes_the_announcement_without_changing_tickets():
     assert state.tickets == before.tickets
     assert state.next_number == before.next_number
     assert state.next_order == before.next_order
+
+
+def test_service_timing_follows_calls_and_completion_but_not_reannouncements(monkeypatch):
+    state = AppState()
+    ticket = issue_number(state)
+    now = iter((100, 145, 150))
+    monkeypatch.setattr(queue_logic, "time", lambda: next(now))
+
+    call_next(state, counter=1)
+    call_again(state, counter=1)
+    assert ticket.called_at == 100
+    assert ticket.served_at is None
+
+    mark_done(state, counter=1)
+    assert ticket.served_at == 145
+    recall_previous(state, counter=1)
+    assert ticket.called_at == 150
+    assert ticket.served_at is None
+    requeue_ticket(state, ticket.number)
+    assert ticket.called_at is None
+    assert ticket.served_at is None

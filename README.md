@@ -124,6 +124,9 @@ To change saved PINs:
 
 The TV's sound setting is on the admin page. Browsers only play sound after a click, so tap the TV screen once after opening it.
 
+If the server logs that it replaced state but could not sync the directory, the
+operation is active in the queue. A sudden shutdown can still lose that write.
+
 ## API notes
 
 Send the `day` from `GET /api/state` with the ticket `number` for admin skip, requeue,

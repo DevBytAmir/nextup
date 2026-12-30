@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -98,15 +99,21 @@ def save_state(path: Path, state: AppState) -> None:
             tmp_file.flush()
             os.fsync(tmp_file.fileno())
         os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    except BaseException:
+        with suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
+        raise
     state.revision = saved.revision
     if os.name == "nt":
         return
     try:
-        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError:
-        return
+        _sync_directory(path.parent)
+    except OSError as exc:
+        logger.warning("Replaced state at %s, but could not sync its directory: %s", path, exc)
+
+
+def _sync_directory(path: Path) -> None:
+    directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(directory)
     except OSError as exc:

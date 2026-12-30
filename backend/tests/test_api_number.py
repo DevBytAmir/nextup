@@ -1,10 +1,14 @@
 import asyncio
+import errno
+import os
+import stat
 from threading import Event
 
 import pytest
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
-from backend.app import queue_logic, routes
+from backend.app import queue_logic, routes, store
 from backend.app.store import load_state, save_state
 
 
@@ -172,3 +176,32 @@ async def test_queued_mutation_rechecks_session_after_logout(client, app, page, 
 
         assert (await request).status_code == 401
         assert (await api.get("/api/state")).json() == before
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires directory fsync")
+@pytest.mark.parametrize("after_replace", [False, True])
+def test_save_error_keeps_disk_and_memory_on_the_same_revision(
+    client, app, data_path, monkeypatch, caplog, after_replace
+):
+    headers = {"Authorization": f"Bearer {_login(client, 'number', '1111')}"}
+    before = client.get("/api/state").json()
+    real_fsync = os.fsync
+
+    def failing_fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode) == after_replace:
+            raise OSError(errno.EIO, "injected sync error")
+        real_fsync(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.os, "fsync", failing_fsync)
+        api = TestClient(app, raise_server_exceptions=False)
+        result = api.post("/api/number/issue", headers=headers)
+
+    view = client.get("/api/state").json()
+    saved = load_state(data_path)
+    expected_number = 2 if after_replace else 1
+    assert result.status_code == (200 if after_replace else 500)
+    assert saved.next_number == view["next_number"] == expected_number
+    assert saved.revision == view["revision"] == before["revision"] + int(after_replace)
+    assert ("could not sync its directory" in caplog.text) is after_replace
+    assert client.post("/api/number/issue", headers=headers).json()["number"] == expected_number

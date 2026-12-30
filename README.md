@@ -143,6 +143,11 @@ The TV's sound setting is on the admin page. Browsers only play sound after a cl
 If the server logs that it replaced state but could not sync the directory, the
 operation is active in the queue. A sudden shutdown can still lose that write.
 
+When a live connection drops, pages retry with increasing delays and a random
+offset so displays do not all reconnect together. The server accepts up to 100
+simultaneous WebSockets by default. Set `NEXTUP_MAX_WEBSOCKETS` to change that
+limit. Screens can still fetch queue state while they wait to reconnect.
+
 Open pages reconnect after a server restart and accept the restored queue even if
 its revision is lower. The TV starts tracking announcements from the new baseline.
 

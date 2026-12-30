@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable
 from contextlib import suppress
 
@@ -13,9 +14,23 @@ QUEUE_LIMIT = 16
 
 class ConnectionManager:
     def __init__(self) -> None:
+        self._limit = int(os.getenv("NEXTUP_MAX_WEBSOCKETS", "100"))
+        if self._limit < 1:
+            raise ValueError("NEXTUP_MAX_WEBSOCKETS must be a positive integer")
+        self._slots_used = 0
         self._connections: dict[WebSocket, tuple[asyncio.Queue[str], asyncio.Task[None]]] = {}
 
     async def serve(self, websocket: WebSocket, snapshot: Callable[[], dict]) -> None:
+        if self._slots_used >= self._limit:
+            await websocket.close(code=1013)
+            return
+        self._slots_used += 1
+        try:
+            await self._serve(websocket, snapshot)
+        finally:
+            self._slots_used -= 1
+
+    async def _serve(self, websocket: WebSocket, snapshot: Callable[[], dict]) -> None:
         await websocket.accept()
         pending: asyncio.Queue[str] = asyncio.Queue(maxsize=QUEUE_LIMIT)
         pending.put_nowait(json.dumps(snapshot()))

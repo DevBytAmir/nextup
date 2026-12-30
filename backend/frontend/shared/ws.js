@@ -1,3 +1,6 @@
+const INITIAL_RECONNECT_MS = 1000;
+const MAX_RECONNECT_MS = 30000;
+
 function connectWs(onMessage, { pollInterval, initialState, onRefreshError } = {}) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const retiredStreams = new Set();
@@ -5,6 +8,7 @@ function connectWs(onMessage, { pollInterval, initialState, onRefreshError } = {
   let latestIdentity;
   let ws;
   let reconnectTimer;
+  let reconnectDelay = INITIAL_RECONNECT_MS;
   let closed = false;
   let update = 0;
 
@@ -27,9 +31,13 @@ function connectWs(onMessage, { pollInterval, initialState, onRefreshError } = {
       if (closed || socket !== ws) return;
       update++;
       accept(JSON.parse(event.data));
+      reconnectDelay = INITIAL_RECONNECT_MS;
     });
     socket.addEventListener("close", () => {
-      if (!closed) reconnectTimer = setTimeout(connect, 1000);
+      if (closed || socket !== ws) return;
+      const delay = Math.round(reconnectDelay * (0.5 + 0.5 * Math.random()));
+      reconnectTimer = setTimeout(connect, delay);
+      reconnectDelay = Math.min(MAX_RECONNECT_MS, reconnectDelay * 2);
     });
   }
 

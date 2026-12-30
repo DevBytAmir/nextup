@@ -99,3 +99,32 @@ async def test_stalled_socket_does_not_delay_saves_or_healthy_clients(app, monke
         stalled.disconnect.set()
         healthy.disconnect.set()
         await asyncio.gather(stalled_task, healthy_task)
+
+
+async def test_connection_limit_reserves_handshakes_and_releases_slots(monkeypatch):
+    monkeypatch.setenv("NEXTUP_MAX_WEBSOCKETS", "1")
+    manager = ConnectionManager()
+    accepting = asyncio.Event()
+    allow_accept = asyncio.Event()
+
+    class SlowHandshake(FakeSocket):
+        async def accept(self):
+            accepting.set()
+            await allow_accept.wait()
+
+    first = SlowHandshake()
+    task = asyncio.create_task(manager.serve(first, lambda: {"revision": 1}))
+    try:
+        await asyncio.wait_for(accepting.wait(), timeout=2)
+        rejected = FakeSocket()
+        await asyncio.wait_for(manager.serve(rejected, lambda: {"revision": 1}), timeout=2)
+        assert rejected.close_code == 1013
+        assert not rejected.sending.is_set()
+    finally:
+        allow_accept.set()
+        first.disconnect.set()
+        await task
+
+    replacement = FakeSocket("fail")
+    await asyncio.wait_for(manager.serve(replacement, lambda: {"revision": 2}), timeout=2)
+    assert replacement.sending.is_set()
